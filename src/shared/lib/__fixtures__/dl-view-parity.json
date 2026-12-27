@@ -1,0 +1,591 @@
+{
+  "statusPairs": [
+    {
+      "status": "queued",
+      "routePhase": null,
+      "expected": "created"
+    },
+    {
+      "status": "queued",
+      "routePhase": "resolving",
+      "expected": "resolving"
+    },
+    {
+      "status": "queued",
+      "routePhase": "probing",
+      "expected": "probing"
+    },
+    {
+      "status": "queued",
+      "routePhase": "routed",
+      "expected": "running"
+    },
+    {
+      "status": "fetching_metadata",
+      "routePhase": null,
+      "expected": "resolving"
+    },
+    {
+      "status": "fetching_metadata",
+      "routePhase": "resolving",
+      "expected": "resolving"
+    },
+    {
+      "status": "fetching_metadata",
+      "routePhase": "probing",
+      "expected": "resolving"
+    },
+    {
+      "status": "fetching_metadata",
+      "routePhase": "routed",
+      "expected": "resolving"
+    },
+    {
+      "status": "metadata_ready",
+      "routePhase": null,
+      "expected": "resolving"
+    },
+    {
+      "status": "metadata_ready",
+      "routePhase": "resolving",
+      "expected": "resolving"
+    },
+    {
+      "status": "metadata_ready",
+      "routePhase": "probing",
+      "expected": "resolving"
+    },
+    {
+      "status": "metadata_ready",
+      "routePhase": "routed",
+      "expected": "resolving"
+    },
+    {
+      "status": "downloading",
+      "routePhase": null,
+      "expected": "running"
+    },
+    {
+      "status": "downloading",
+      "routePhase": "resolving",
+      "expected": "running"
+    },
+    {
+      "status": "downloading",
+      "routePhase": "probing",
+      "expected": "running"
+    },
+    {
+      "status": "downloading",
+      "routePhase": "routed",
+      "expected": "running"
+    },
+    {
+      "status": "finalizing",
+      "routePhase": null,
+      "expected": "running"
+    },
+    {
+      "status": "finalizing",
+      "routePhase": "resolving",
+      "expected": "running"
+    },
+    {
+      "status": "finalizing",
+      "routePhase": "probing",
+      "expected": "running"
+    },
+    {
+      "status": "finalizing",
+      "routePhase": "routed",
+      "expected": "running"
+    },
+    {
+      "status": "seeding",
+      "routePhase": null,
+      "expected": "running"
+    },
+    {
+      "status": "seeding",
+      "routePhase": "resolving",
+      "expected": "running"
+    },
+    {
+      "status": "seeding",
+      "routePhase": "probing",
+      "expected": "running"
+    },
+    {
+      "status": "seeding",
+      "routePhase": "routed",
+      "expected": "running"
+    },
+    {
+      "status": "paused",
+      "routePhase": null,
+      "expected": "paused"
+    },
+    {
+      "status": "paused",
+      "routePhase": "resolving",
+      "expected": "paused"
+    },
+    {
+      "status": "paused",
+      "routePhase": "probing",
+      "expected": "paused"
+    },
+    {
+      "status": "paused",
+      "routePhase": "routed",
+      "expected": "paused"
+    },
+    {
+      "status": "completed",
+      "routePhase": null,
+      "expected": "done"
+    },
+    {
+      "status": "completed",
+      "routePhase": "resolving",
+      "expected": "done"
+    },
+    {
+      "status": "completed",
+      "routePhase": "probing",
+      "expected": "done"
+    },
+    {
+      "status": "completed",
+      "routePhase": "routed",
+      "expected": "done"
+    },
+    {
+      "status": "error",
+      "routePhase": null,
+      "expected": "failed"
+    },
+    {
+      "status": "error",
+      "routePhase": "resolving",
+      "expected": "failed"
+    },
+    {
+      "status": "error",
+      "routePhase": "probing",
+      "expected": "failed"
+    },
+    {
+      "status": "error",
+      "routePhase": "routed",
+      "expected": "failed"
+    },
+    {
+      "status": "removed",
+      "routePhase": null,
+      "expected": "failed"
+    },
+    {
+      "status": "removed",
+      "routePhase": "resolving",
+      "expected": "failed"
+    },
+    {
+      "status": "removed",
+      "routePhase": "probing",
+      "expected": "failed"
+    },
+    {
+      "status": "removed",
+      "routePhase": "routed",
+      "expected": "failed"
+    },
+    {
+      "status": "canceled",
+      "routePhase": null,
+      "expected": "canceled"
+    },
+    {
+      "status": "canceled",
+      "routePhase": "resolving",
+      "expected": "canceled"
+    },
+    {
+      "status": "canceled",
+      "routePhase": "probing",
+      "expected": "canceled"
+    },
+    {
+      "status": "canceled",
+      "routePhase": "routed",
+      "expected": "canceled"
+    }
+  ],
+  "errorCodes": [
+    {
+      "code": "DL_UNKNOWN",
+      "expected": "unknown"
+    },
+    {
+      "code": "DL_NOT_FOUND",
+      "expected": "not_found"
+    },
+    {
+      "code": "DL_UNAUTHORIZED",
+      "expected": "unauthorized"
+    },
+    {
+      "code": "DL_NETWORK_ERROR",
+      "expected": "network_error"
+    },
+    {
+      "code": "DL_TIMEOUT",
+      "expected": "timeout"
+    },
+    {
+      "code": "DL_DISK_FULL",
+      "expected": "disk_full"
+    },
+    {
+      "code": "DL_FILE_WRITE_ERROR",
+      "expected": "file_write_error"
+    },
+    {
+      "code": "DL_PATH_TOO_LONG",
+      "expected": "path_too_long"
+    },
+    {
+      "code": "DL_CHECKSUM_MISMATCH",
+      "expected": "checksum_mismatch"
+    },
+    {
+      "code": "DL_TOO_MANY_REDIRECTS",
+      "expected": "too_many_redirects"
+    },
+    {
+      "code": "DL_SERVER_ERROR",
+      "expected": "server_error"
+    },
+    {
+      "code": "DL_BT_METADATA_FAILED",
+      "expected": "bt_metadata_failed"
+    },
+    {
+      "code": "DL_BT_PORT_BIND_FAILED",
+      "expected": "network_error"
+    },
+    {
+      "code": "DL_BT_TRACKER_ERROR",
+      "expected": "bt_metadata_failed"
+    },
+    {
+      "code": null,
+      "expected": null
+    },
+    {
+      "code": "bogus",
+      "expected": "unknown"
+    },
+    {
+      "code": "",
+      "expected": null
+    }
+  ],
+  "exitCodes": [
+    {
+      "status": "created",
+      "expected": 1
+    },
+    {
+      "status": "resolving",
+      "expected": 1
+    },
+    {
+      "status": "probing",
+      "expected": 1
+    },
+    {
+      "status": "running",
+      "expected": 1
+    },
+    {
+      "status": "paused",
+      "expected": 1
+    },
+    {
+      "status": "done",
+      "expected": 0
+    },
+    {
+      "status": "failed",
+      "expected": 3
+    },
+    {
+      "status": "canceled",
+      "expected": 6
+    }
+  ],
+  "views": [
+    {
+      "task": {
+        "id": "v-done",
+        "engineTaskId": "gid",
+        "name": "n",
+        "type": "http",
+        "kind": "direct",
+        "status": "completed",
+        "progress": 0,
+        "totalBytes": 4096,
+        "downloadedBytes": 4096,
+        "saveDir": "/dl",
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "finishedAt": 3000,
+        "errorMessage": null,
+        "uris": ["http://127.0.0.1/asset.bin"],
+        "uploadedBytes": 0,
+        "fileCount": 1,
+        "connections": 4,
+        "pieceLength": 0,
+        "infoHash": null,
+        "errorCode": null,
+        "errorDetailKey": null,
+        "errorDetailParams": null,
+        "diagnosisRevision": 0,
+        "priority": 0,
+        "category": null,
+        "dlLimit": 0,
+        "ulLimit": 0,
+        "filename": "asset.bin",
+        "sizeWhenDone": 4096,
+        "source": "user",
+        "sourceMeta": null,
+        "diskPath": "/dl/asset.bin.motrix",
+        "finalPath": "/dl/asset.bin",
+        "finalName": "asset.bin",
+        "transitionPhase": "idle",
+        "torrentMetaPath": null,
+        "instances": [],
+        "routePhase": "routed",
+        "route": "direct",
+        "slow": false,
+        "verified": "sha256",
+        "identityStrength": "strong_etag",
+        "sha256Expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": {
+        "task_id": "v-done",
+        "status": "done",
+        "url": "http://127.0.0.1/asset.bin",
+        "dest": "/dl/asset.bin",
+        "filename": "asset.bin",
+        "bytes_total": 4096,
+        "bytes_payload": 4096,
+        "error_code": null,
+        "error_message": null,
+        "exit_code": 0,
+        "route": "direct",
+        "slow": false,
+        "verified": "sha256",
+        "range_ignored": false,
+        "identity_strength": "strong_etag",
+        "sha256_expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "created_at": 1000,
+        "finished_at": 3000
+      }
+    },
+    {
+      "task": {
+        "id": "v-canceled",
+        "engineTaskId": "gid",
+        "name": "n",
+        "type": "http",
+        "kind": "direct",
+        "status": "canceled",
+        "progress": 0,
+        "totalBytes": 4096,
+        "downloadedBytes": 1024,
+        "saveDir": "/dl",
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "finishedAt": 4000,
+        "errorMessage": null,
+        "uris": ["http://127.0.0.1/asset.bin"],
+        "uploadedBytes": 0,
+        "fileCount": 1,
+        "connections": 4,
+        "pieceLength": 0,
+        "infoHash": null,
+        "errorCode": null,
+        "errorDetailKey": null,
+        "errorDetailParams": null,
+        "diagnosisRevision": 0,
+        "priority": 0,
+        "category": null,
+        "dlLimit": 0,
+        "ulLimit": 0,
+        "filename": "asset.bin",
+        "sizeWhenDone": 4096,
+        "source": "user",
+        "sourceMeta": null,
+        "diskPath": "/dl/asset.bin.motrix",
+        "finalPath": "/dl/asset.bin",
+        "finalName": "asset.bin",
+        "transitionPhase": "idle",
+        "torrentMetaPath": null,
+        "instances": [],
+        "routePhase": "routed"
+      },
+      "expected": {
+        "task_id": "v-canceled",
+        "status": "canceled",
+        "url": "http://127.0.0.1/asset.bin",
+        "dest": "/dl/asset.bin",
+        "filename": "asset.bin",
+        "bytes_total": 4096,
+        "bytes_payload": 1024,
+        "error_code": null,
+        "error_message": null,
+        "exit_code": 6,
+        "route": null,
+        "slow": false,
+        "verified": "none",
+        "range_ignored": false,
+        "identity_strength": "none",
+        "sha256_expected": null,
+        "created_at": 1000,
+        "finished_at": 4000
+      }
+    },
+    {
+      "task": {
+        "id": "v-failed404",
+        "engineTaskId": "gid",
+        "name": "n",
+        "type": "http",
+        "kind": "direct",
+        "status": "error",
+        "progress": 0,
+        "totalBytes": 4096,
+        "downloadedBytes": 1024,
+        "saveDir": "/dl",
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "finishedAt": 5000,
+        "errorMessage": "Resource not found",
+        "uris": ["http://127.0.0.1/asset.bin"],
+        "uploadedBytes": 0,
+        "fileCount": 1,
+        "connections": 4,
+        "pieceLength": 0,
+        "infoHash": null,
+        "errorCode": "DL_NOT_FOUND",
+        "errorDetailKey": null,
+        "errorDetailParams": null,
+        "diagnosisRevision": 0,
+        "priority": 0,
+        "category": null,
+        "dlLimit": 0,
+        "ulLimit": 0,
+        "filename": "asset.bin",
+        "sizeWhenDone": 4096,
+        "source": "user",
+        "sourceMeta": null,
+        "diskPath": "/dl/asset.bin.motrix",
+        "finalPath": "/dl/asset.bin",
+        "finalName": "asset.bin",
+        "transitionPhase": "idle",
+        "torrentMetaPath": null,
+        "instances": [],
+        "routePhase": "resolving"
+      },
+      "expected": {
+        "task_id": "v-failed404",
+        "status": "failed",
+        "url": "http://127.0.0.1/asset.bin",
+        "dest": "/dl/asset.bin",
+        "filename": "asset.bin",
+        "bytes_total": 4096,
+        "bytes_payload": 1024,
+        "error_code": "not_found",
+        "error_message": "Resource not found",
+        "exit_code": 3,
+        "route": null,
+        "slow": false,
+        "verified": "none",
+        "range_ignored": false,
+        "identity_strength": "none",
+        "sha256_expected": null,
+        "created_at": 1000,
+        "finished_at": 5000
+      }
+    },
+    {
+      "task": {
+        "id": "v-paused",
+        "engineTaskId": "gid",
+        "name": "n",
+        "type": "http",
+        "kind": "direct",
+        "status": "paused",
+        "progress": 0,
+        "totalBytes": 4096,
+        "downloadedBytes": 2048,
+        "saveDir": "/dl",
+        "createdAt": 1000,
+        "updatedAt": 2000,
+        "finishedAt": null,
+        "errorMessage": null,
+        "uris": ["http://127.0.0.1/asset.bin"],
+        "uploadedBytes": 0,
+        "fileCount": 1,
+        "connections": 4,
+        "pieceLength": 0,
+        "infoHash": null,
+        "errorCode": null,
+        "errorDetailKey": null,
+        "errorDetailParams": null,
+        "diagnosisRevision": 0,
+        "priority": 0,
+        "category": null,
+        "dlLimit": 0,
+        "ulLimit": 0,
+        "filename": "asset.bin",
+        "sizeWhenDone": 4096,
+        "source": "user",
+        "sourceMeta": null,
+        "diskPath": "/dl/asset.bin.motrix",
+        "finalPath": "/dl/asset.bin",
+        "finalName": "asset.bin",
+        "transitionPhase": "idle",
+        "torrentMetaPath": null,
+        "instances": [],
+        "routePhase": "routed",
+        "route": "direct",
+        "slow": true,
+        "rangeIgnored": true,
+        "identityStrength": "size_only"
+      },
+      "expected": {
+        "task_id": "v-paused",
+        "status": "paused",
+        "url": "http://127.0.0.1/asset.bin",
+        "dest": "/dl/asset.bin",
+        "filename": "asset.bin",
+        "bytes_total": 4096,
+        "bytes_payload": 2048,
+        "error_code": null,
+        "error_message": null,
+        "exit_code": 1,
+        "route": "direct",
+        "slow": true,
+        "verified": "none",
+        "range_ignored": true,
+        "identity_strength": "size_only",
+        "sha256_expected": null,
+        "created_at": 1000,
+        "finished_at": null
+      }
+    }
+  ]
+}

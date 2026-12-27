@@ -1,0 +1,19 @@
+{
+  "name": "flashfetcher-mcp",
+  "version": "0.1.0",
+  "description": "Zero-dependency MCP stdio server for the FlashFetcher local download engine",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "flashfetcher-mcp": "./index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "index.js",
+    "lib/",
+    "smoke.mjs",
+    "README.md"
+  ]
+}

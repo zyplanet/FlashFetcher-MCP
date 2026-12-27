@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlashFetcher</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page popup-page">
+  <header class="topbar" id="topbar">
+    <span class="dot tone-muted" id="conn-dot" aria-hidden="true"></span>
+    <span class="conn-text" id="conn-text">未连接</span>
+    <span class="spacer"></span>
+    <span class="epoch mono" id="epoch-text"></span>
+  </header>
+
+  <div class="banner hidden" id="banner"></div>
+
+  <main class="content" id="content">
+    <section id="onboarding" class="hidden" aria-live="polite"></section>
+
+    <section id="submit-area" class="submit-area">
+      <form id="submit-form" class="row-form" novalidate>
+        <input id="url-input" type="text" placeholder="粘贴下载链接…" autocomplete="off" spellcheck="false" aria-label="下载链接">
+        <button id="submit-btn" type="submit" class="btn primary">下载</button>
+      </form>
+      <div>
+        <button id="adv-toggle" type="button" class="link-btn" aria-expanded="false">高级 ▾</button>
+      </div>
+      <div id="adv-panel" class="adv hidden">
+        <label for="dest-input">目标路径 dest（可选；给完整路径则自动拆成 saveDir + 文件名；留空用设置里的 saveDir）
+          <input id="dest-input" type="text" placeholder="C:\Users\…\Downloads\file.bin" spellcheck="false">
+        </label>
+      </div>
+      <div id="form-msg" class="inline-msg hidden" role="alert"></div>
+    </section>
+
+    <section id="active-section" class="hidden">
+      <h2 class="section-title" id="active-title">进行中</h2>
+      <div id="active-list" class="task-list"></div>
+    </section>
+
+    <section id="done-section" class="hidden">
+      <h2 class="section-title">最近结束</h2>
+      <div id="done-list" class="task-list"></div>
+    </section>
+  </main>
+
+  <footer class="bottombar">
+    <span class="small muted" id="footer-hint"></span>
+    <span class="spacer"></span>
+    <button id="open-sidepanel" type="button" class="link-btn">侧边栏 ↗</button>
+  </footer>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

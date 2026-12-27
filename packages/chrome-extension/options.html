@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlashFetcher 下载助手 设置</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page options-page">
+  <main class="options-wrap">
+    <h1>FlashFetcher 下载助手 设置</h1>
+    <p class="muted small">
+      端口、token 与保存目录保存在 <code class="kbd">chrome.storage.local</code>。token 只作为
+      <code class="kbd">Authorization</code> 或 WebSocket 子协议（<code class="kbd">Sec-WebSocket-Protocol: bearer.&lt;token&gt;</code>）请求头发送，
+      不进入 URL、query 或日志。
+    </p>
+
+    <form id="settings-form" novalidate>
+      <label class="field" for="port-input">端口（FlashFetcher server 的 HTTP 端口，默认 8080；host_permissions 覆盖回环全部端口）
+        <input id="port-input" type="number" min="1" max="65535" step="1" value="8080" inputmode="numeric">
+      </label>
+      <label class="field" for="token-input">Token（operator token，粘贴自 &lt;dataDir&gt;/operator-token）
+        <input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 token 内容">
+      </label>
+      <label class="field" for="savedir-input">保存目录 saveDir（必填，operator 面没有可查的默认下载目录）
+        <input id="savedir-input" type="text" spellcheck="false" placeholder="C:\Users\...\Downloads">
+      </label>
+      <div class="actions">
+        <button id="save-btn" type="submit" class="btn primary">保存</button>
+        <button id="test-btn" type="button" class="btn">测试连接</button>
+      </div>
+    </form>
+
+    <div id="save-msg" class="inline-msg hidden" role="status"></div>
+
+    <div id="test-result" class="result hidden" role="status" data-result=""></div>
+
+    <details class="help">
+      <summary>启动 server 与获取 token</summary>
+      <ul>
+        <li>启动 FlashFetcher server（需先设置 <code class="kbd">MOTRIX_OPERATOR_TOKEN</code> 或用默认生成的 <code class="kbd">&lt;dataDir&gt;/operator-token</code>）。</li>
+        <li>token 文件：<code class="kbd">&lt;dataDir&gt;/operator-token</code>，手工复制内容粘贴到上面；该 token 只能含 <code class="kbd">A-Za-z0-9._~-</code>（默认生成的 base64url token 满足）。</li>
+        <li>测试连接顺序：<code class="kbd">GET /healthz</code>（无鉴权，判 server 是否在）→ <code class="kbd">POST /rpc/query/query:listTasks</code>（Bearer，判 token）。</li>
+        <li>三种结果：server 未运行 / token 无效 / OK（显示 engine.state 与 epoch）。</li>
+      </ul>
+    </details>
+  </main>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>
