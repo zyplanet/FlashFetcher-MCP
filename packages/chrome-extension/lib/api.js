@@ -82,7 +82,9 @@ export function isValidTokenShape(token) {
 export const MAX_ERROR_ISSUES = 10
 export const MAX_ISSUE_MESSAGE_LENGTH = 200
 export const MAX_TOAST_TEXT_LENGTH = 80
-export const SERVER_ERROR_TOAST_BASE = '服务内部错误（5xx），已保留当前列表'
+export const SERVER_ERROR_TOAST_FALLBACK = '服务内部错误（5xx）'
+export const VALIDATION_ERROR_PREFIX = '参数校验失败'
+export const REJECTED_ERROR_PREFIX = '请求被拒绝'
 
 function clipText(text, max) {
   const value = String(text || '')
@@ -122,18 +124,19 @@ export function formatIssue(issue) {
  */
 export function readableErrorText(err) {
   const e = err || {}
-  const code = typeof e.code === 'string' ? e.code.trim() : ''
-  if (code && code !== 'server_error') return code
-  const detail = typeof e.detail === 'string' ? e.detail.trim() : ''
-  if (detail) return detail
-  const message = typeof e.message === 'string' ? e.message.trim() : ''
-  if (
-    message &&
-    message !== 'server_error' &&
-    message !== '请求失败' &&
-    message !== '服务错误'
-  )
-    return message
+  for (const raw of [e.code, e.error, e.detail, e.message]) {
+    const text = typeof raw === 'string' ? raw.trim() : ''
+    if (!text) continue
+    if (
+      text === 'server_error' ||
+      text === 'request failed' ||
+      text === '请求失败' ||
+      text === '服务错误' ||
+      /^HTTP \d{3}$/.test(text)
+    )
+      continue
+    return text
+  }
   return ''
 }
 
@@ -147,22 +150,57 @@ export function formatErrorBrief(err, fallback) {
   return fallback || ''
 }
 
-/** 5xx toast: short visible summary (<= 80 chars) + full text for `title`. */
-export function formatServerErrorToast(err) {
-  const base = SERVER_ERROR_TOAST_BASE
+/** Full failure text: engine `error` plus every issue, joined by `；`. */
+export function formatErrorDetail(err) {
   const readable = readableErrorText(err)
   const issues = err && Array.isArray(err.issues) ? err.issues : []
+  const lines = []
+  if (readable) lines.push(readable)
+  for (const issue of issues) {
+    const line = formatIssue(issue)
+    if (line) lines.push(line)
+  }
+  return lines.join('；')
+}
+
+/**
+ * 5xx toast copy.
+ *   - zod issues: `参数校验失败：<first>` / `参数校验失败（共 N 处）：<first>`
+ *     (`10+` at the engine cap), full text kept in `title`/`fullText`.
+ *   - readable error only: `请求被拒绝：<error 原文>`, title === text.
+ *   - neither: `服务内部错误（5xx）`, fullText empty so hosts can clear forms.
+ */
+export function formatServerErrorToast(err) {
+  const issues = err && Array.isArray(err.issues) ? err.issues : []
   const issueLines = issues.map(formatIssue).filter(Boolean)
-  const brief = [readable, issueLines[0]].filter(Boolean).join('：')
-  const fullParts = []
-  if (readable) fullParts.push(readable)
-  for (const line of issueLines) fullParts.push(line)
-  const full = fullParts.length ? base + '：' + fullParts.join('；') : base
-  const text = clipText(
-    brief ? base + '：' + brief : base,
-    MAX_TOAST_TEXT_LENGTH
-  )
-  return { text, title: full }
+  if (issueLines.length > 0) {
+    const count =
+      issues.length >= MAX_ERROR_ISSUES
+        ? String(issues.length) + '+'
+        : String(issues.length)
+    const prefix =
+      issues.length === 1
+        ? VALIDATION_ERROR_PREFIX + '：'
+        : VALIDATION_ERROR_PREFIX + '（共 ' + count + ' 处）：'
+    const text = clipText(prefix + issueLines[0], MAX_TOAST_TEXT_LENGTH)
+    const fullText = formatErrorDetail(err) || text
+    return { text, title: fullText, fullText }
+  }
+  const readable = readableErrorText(err)
+  if (readable) {
+    const text = clipText(
+      REJECTED_ERROR_PREFIX + '：' + readable,
+      MAX_TOAST_TEXT_LENGTH
+    )
+    return { text, title: text, fullText: text }
+  }
+  const text = SERVER_ERROR_TOAST_FALLBACK
+  return { text, title: text, fullText: '' }
+}
+
+/** Persistent popup form message for a 5xx submit failure ('' clears it). */
+export function formatServerErrorForm(err) {
+  return formatServerErrorToast(err).fullText
 }
 
 export class ApiError extends Error {

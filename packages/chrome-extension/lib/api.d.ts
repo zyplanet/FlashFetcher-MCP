@@ -10,7 +10,9 @@ export const TOKEN_PATTERN: RegExp
 export const MAX_ERROR_ISSUES: number
 export const MAX_ISSUE_MESSAGE_LENGTH: number
 export const MAX_TOAST_TEXT_LENGTH: number
-export const SERVER_ERROR_TOAST_BASE: string
+export const SERVER_ERROR_TOAST_FALLBACK: string
+export const VALIDATION_ERROR_PREFIX: string
+export const REJECTED_ERROR_PREFIX: string
 
 export interface ApiIssue {
   path: string
@@ -51,10 +53,13 @@ export function normalizeIssues(value: unknown): ApiIssue[]
 export function formatIssue(issue: unknown): string
 export function readableErrorText(err: unknown): string
 export function formatErrorBrief(err: unknown, fallback?: string): string
+export function formatErrorDetail(err: unknown): string
 export function formatServerErrorToast(err: unknown): {
   text: string
   title: string
+  fullText: string
 }
+export function formatServerErrorForm(err: unknown): string
 export function describeError(err: unknown): DescribedError
 export function createApi(options?: Record<string, unknown>): {
   baseUrl(): string

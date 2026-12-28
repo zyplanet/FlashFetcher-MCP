@@ -2,7 +2,11 @@
 // Renders from the TaskStore; no chrome.* API is required to paint (missing
 // chrome.storage falls back to localStorage / memory inside lib/store.js).
 
-import { filterStatuses, formatErrorBrief } from './lib/api.js'
+import {
+  filterStatuses,
+  formatErrorBrief,
+  formatServerErrorForm,
+} from './lib/api.js'
 import { CONN, TaskStore } from './lib/store.js'
 import {
   badge,
@@ -369,7 +373,9 @@ function handleSubmitError(error, payload) {
     return
   }
   if (err.kind === 'server') {
-    // 5xx -> toast (emitted by the store), keep the list untouched
+    // 5xx: the store emits the bounded toast; keep the full failure text in
+    // the persistent inline message (empty result clears any stale text).
+    setFormMsg(formatServerErrorForm(err))
     return
   }
   if (err.kind === 'offline') {

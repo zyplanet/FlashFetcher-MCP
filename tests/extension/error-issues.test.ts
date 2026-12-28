@@ -1,31 +1,36 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   ApiError,
   createApi,
   describeError,
   formatErrorBrief,
+  formatServerErrorForm,
   formatServerErrorToast,
   MAX_ERROR_ISSUES,
   MAX_ISSUE_MESSAGE_LENGTH,
   MAX_TOAST_TEXT_LENGTH,
   normalizeIssues,
-  SERVER_ERROR_TOAST_BASE,
+  REJECTED_ERROR_PREFIX,
+  SERVER_ERROR_TOAST_FALLBACK,
+  VALIDATION_ERROR_PREFIX,
 } from '../../packages/chrome-extension/lib/api.js'
 import { TaskStore } from '../../packages/chrome-extension/lib/store.js'
 
 const JSON_HEADERS = { 'content-type': 'application/json' }
+const URIS_ISSUE = {
+  path: 'uris',
+  message: 'Invalid input: expected array, received undefined',
+}
+const FULL_SINGLE =
+  'Invalid task create request；uris: Invalid input: expected array, received undefined'
 
 function fakeApiError() {
   return new ApiError('Invalid task create request', {
     kind: 'server',
     status: 500,
     code: 'Invalid task create request',
-    issues: [
-      {
-        path: 'uris',
-        message: 'Invalid input: expected array, received undefined',
-      },
-    ],
+    issues: [URIS_ISSUE],
   })
 }
 
@@ -39,12 +44,7 @@ describe('extension API error parsing', () => {
         new Response(
           JSON.stringify({
             error: 'Invalid task create request',
-            issues: [
-              {
-                path: 'uris',
-                message: 'Invalid input: expected array, received undefined',
-              },
-            ],
+            issues: [URIS_ISSUE],
           }),
           { status: 500, headers: JSON_HEADERS }
         ),
@@ -57,12 +57,7 @@ describe('extension API error parsing', () => {
       status: 500,
       code: 'Invalid task create request',
       message: 'Invalid task create request',
-      issues: [
-        {
-          path: 'uris',
-          message: 'Invalid input: expected array, received undefined',
-        },
-      ],
+      issues: [URIS_ISSUE],
     })
   })
 
@@ -106,43 +101,125 @@ describe('extension API error parsing', () => {
       kind: 'server',
       code: 'Invalid task create request',
       message: 'Invalid task create request',
-      issues: [
-        {
-          path: 'uris',
-          message: 'Invalid input: expected array, received undefined',
-        },
-      ],
+      issues: [URIS_ISSUE],
     })
     expect(describeError(null).issues).toEqual([])
   })
 })
 
-describe('extension error text formatting', () => {
-  it('builds a bounded 5xx toast with the first issue and full title', () => {
+describe('extension 5xx toast copy', () => {
+  it('renders a single issue with the validation prefix and no ellipsis', () => {
     const toast = formatServerErrorToast(fakeApiError())
 
-    expect(toast.text.startsWith(SERVER_ERROR_TOAST_BASE + '：')).toBe(true)
-    expect(toast.text).toContain('Invalid task create request')
-    expect(toast.text).toContain('uris: Invalid input')
+    expect(toast.text).toBe(
+      VALIDATION_ERROR_PREFIX + '：uris: ' + URIS_ISSUE.message
+    )
     expect(toast.text.length).toBeLessThanOrEqual(MAX_TOAST_TEXT_LENGTH)
+    expect(toast.text.endsWith('…')).toBe(false)
+    expect(toast.title).toBe(FULL_SINGLE)
+    expect(toast.fullText).toBe(FULL_SINGLE)
+    expect(formatServerErrorForm(fakeApiError())).toBe(FULL_SINGLE)
+  })
+
+  it('shows the issue count for multiple issues without listing them', () => {
+    const toast = formatServerErrorToast({
+      code: 'Invalid task create request',
+      issues: [URIS_ISSUE, { path: 'headers.0.name', message: 'bad header' }],
+    })
+
+    expect(toast.text).toBe(
+      VALIDATION_ERROR_PREFIX + '（共 2 处）：uris: ' + URIS_ISSUE.message
+    )
+    expect(toast.title).toBe(
+      'Invalid task create request；uris: ' +
+        URIS_ISSUE.message +
+        '；headers.0.name: bad header'
+    )
+    expect(toast.fullText).toBe(toast.title)
+    expect(toast.title).not.toContain('+')
+  })
+
+  it('marks the count as 10+ when issues hit the engine cap', () => {
+    const normalized = normalizeIssues(
+      Array.from({ length: 12 }, (_, index) => ({
+        path: `headers.${index}.name`,
+        message: `bad header ${index}`,
+      }))
+    )
+    expect(normalized).toHaveLength(MAX_ERROR_ISSUES)
+    const toast = formatServerErrorToast({
+      code: 'Invalid task create request',
+      issues: normalized,
+    })
+
+    expect(
+      toast.text.startsWith(VALIDATION_ERROR_PREFIX + '（共 10+ 处）：')
+    ).toBe(true)
+    expect(toast.text.length).toBeLessThanOrEqual(MAX_TOAST_TEXT_LENGTH)
+    expect(toast.title).toContain('headers.9.name: bad header 9')
+    expect(toast.title).not.toContain('10+')
+    expect(toast.fullText).toBe(toast.title)
+  })
+
+  it('truncates a long first issue at 80 chars while keeping the prefix', () => {
+    const toast = formatServerErrorToast({
+      code: 'Invalid task create request',
+      issues: [{ path: 'headers.0.name', message: 'x'.repeat(180) }],
+    })
+
+    expect(
+      toast.text.startsWith(VALIDATION_ERROR_PREFIX + '：headers.0.name: ')
+    ).toBe(true)
+    expect(toast.text).toHaveLength(MAX_TOAST_TEXT_LENGTH)
     expect(toast.text.endsWith('…')).toBe(true)
-    expect(toast.title).toContain(
-      'uris: Invalid input: expected array, received undefined'
+    expect(toast.title).toContain('x'.repeat(180))
+  })
+
+  it('accepts the raw engine response shape ({ error, issues })', () => {
+    const raw = {
+      error: 'Invalid task create request',
+      issues: [URIS_ISSUE],
+    }
+    const toast = formatServerErrorToast(raw)
+
+    expect(toast.text).toBe(
+      VALIDATION_ERROR_PREFIX + '：uris: ' + URIS_ISSUE.message
+    )
+    expect(toast.title).toBe(FULL_SINGLE)
+    expect(toast.fullText).toBe(FULL_SINGLE)
+  })
+
+  it('uses 请求被拒绝 with the untouched error sentence when there are no issues', () => {
+    const toast = formatServerErrorToast({ code: 'Invalid download name' })
+
+    expect(toast.text).toBe(REJECTED_ERROR_PREFIX + '：Invalid download name')
+    expect(toast.title).toBe(toast.text)
+    expect(toast.fullText).toBe(toast.text)
+    expect(formatServerErrorForm({ code: 'Invalid download name' })).toBe(
+      toast.text
     )
   })
 
-  it('falls back to the engine error sentence when there are no issues', () => {
-    const toast = formatServerErrorToast({ code: 'Invalid download name' })
+  it('falls back to the base copy without empty colons when nothing is readable', () => {
+    const toast = formatServerErrorToast({})
 
-    expect(toast.text).toBe(SERVER_ERROR_TOAST_BASE + '：Invalid download name')
-    expect(toast.title).toBe(toast.text)
-  })
-
-  it('keeps the base copy when no readable error text is available', () => {
-    expect(formatServerErrorToast({}).text).toBe(SERVER_ERROR_TOAST_BASE)
+    expect(toast.text).toBe(SERVER_ERROR_TOAST_FALLBACK)
+    expect(toast.title).toBe(SERVER_ERROR_TOAST_FALLBACK)
+    expect(toast.fullText).toBe('')
+    expect(formatServerErrorForm({})).toBe('')
     expect(
       formatServerErrorToast({ code: 'server_error', message: '服务错误' }).text
-    ).toBe(SERVER_ERROR_TOAST_BASE)
+    ).toBe(SERVER_ERROR_TOAST_FALLBACK)
+    expect(
+      formatServerErrorToast(
+        describeError(
+          new ApiError('HTTP 500', {
+            kind: 'server',
+            status: 500,
+          })
+        )
+      ).text
+    ).toBe(SERVER_ERROR_TOAST_FALLBACK)
   })
 
   it('formats 4xx form briefs without empty text', () => {
@@ -156,8 +233,29 @@ describe('extension error text formatting', () => {
   })
 })
 
+describe('popup/sidepanel wiring', () => {
+  const read = (rel: string) =>
+    readFileSync(
+      new URL(`../../packages/chrome-extension/${rel}`, import.meta.url),
+      'utf8'
+    )
+
+  it('keeps the full 5xx text in the popup form and the toast title', () => {
+    const popup = read('popup.js')
+    const sidepanel = read('sidepanel.js')
+
+    expect(popup).toContain('setFormMsg(formatServerErrorForm(err))')
+    expect(popup).toContain(
+      'showToast(s.toast.text, s.toast.tone, s.toast.title)'
+    )
+    expect(sidepanel).toContain(
+      'showToast(s.toast.text, s.toast.tone, s.toast.title)'
+    )
+  })
+})
+
 describe('TaskStore 5xx toasts', () => {
-  it('emits the error summary and full title from submit()', async () => {
+  it('emits the validation copy and full title from submit()', async () => {
     const store = new TaskStore({ view: 'popup' })
     store.api = {
       submitTask: async () => {
@@ -170,16 +268,13 @@ describe('TaskStore 5xx toasts', () => {
     expect(result.ok).toBe(false)
     expect(result.error.kind).toBe('server')
     expect(store.toast?.tone).toBe('error')
-    expect(store.toast?.text.startsWith(SERVER_ERROR_TOAST_BASE + '：')).toBe(
-      true
+    expect(store.toast?.text).toBe(
+      VALIDATION_ERROR_PREFIX + '：uris: ' + URIS_ISSUE.message
     )
-    expect(store.toast?.text).toContain('uris: Invalid input')
-    expect(store.toast?.title).toContain(
-      'uris: Invalid input: expected array, received undefined'
-    )
+    expect(store.toast?.title).toBe(FULL_SINGLE)
   })
 
-  it('emits the same shape from _handleFailure and _command', async () => {
+  it('emits the same copy from _handleFailure and _command', async () => {
     const store = new TaskStore({ view: 'popup' })
     store.api = {
       pauseTask: async () => {
@@ -195,15 +290,15 @@ describe('TaskStore 5xx toasts', () => {
       })
     )
     expect(store.toast?.text).toBe(
-      SERVER_ERROR_TOAST_BASE + '：Invalid download name'
+      REJECTED_ERROR_PREFIX + '：Invalid download name'
     )
     expect(store.toast?.title).toBe(store.toast?.text)
 
     const result = await store._command('task-1', 'pause')
     expect(result.ok).toBe(false)
-    expect(store.toast?.text).toContain('uris: Invalid input')
-    expect(store.toast?.title).toContain(
-      'uris: Invalid input: expected array, received undefined'
+    expect(store.toast?.text).toBe(
+      VALIDATION_ERROR_PREFIX + '：uris: ' + URIS_ISSUE.message
     )
+    expect(store.toast?.title).toBe(FULL_SINGLE)
   })
 })
