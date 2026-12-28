@@ -153,7 +153,7 @@ export function formatErrorBrief(err, fallback) {
 /** Full failure text: engine `error` plus every issue, joined by `；`. */
 export function formatErrorDetail(err) {
   const readable = readableErrorText(err)
-  const issues = err && Array.isArray(err.issues) ? err.issues : []
+  const issues = normalizeIssues(err && err.issues)
   const lines = []
   if (readable) lines.push(readable)
   for (const issue of issues) {
@@ -167,11 +167,12 @@ export function formatErrorDetail(err) {
  * 5xx toast copy.
  *   - zod issues: `参数校验失败：<first>` / `参数校验失败（共 N 处）：<first>`
  *     (`10+` at the engine cap), full text kept in `title`/`fullText`.
- *   - readable error only: `请求被拒绝：<error 原文>`, title === text.
+ *   - readable error only: `请求被拒绝：<error 原文>` (toast clipped at 80),
+ *     while `title`/`fullText` keep the untouched, untruncated error text.
  *   - neither: `服务内部错误（5xx）`, fullText empty so hosts can clear forms.
  */
 export function formatServerErrorToast(err) {
-  const issues = err && Array.isArray(err.issues) ? err.issues : []
+  const issues = normalizeIssues(err && err.issues)
   const issueLines = issues.map(formatIssue).filter(Boolean)
   if (issueLines.length > 0) {
     const count =
@@ -183,7 +184,9 @@ export function formatServerErrorToast(err) {
         ? VALIDATION_ERROR_PREFIX + '：'
         : VALIDATION_ERROR_PREFIX + '（共 ' + count + ' 处）：'
     const text = clipText(prefix + issueLines[0], MAX_TOAST_TEXT_LENGTH)
-    const fullText = formatErrorDetail(err) || text
+    const readable = readableErrorText(err)
+    const fullText =
+      [readable, ...issueLines].filter(Boolean).join('；') || text
     return { text, title: fullText, fullText }
   }
   const readable = readableErrorText(err)
@@ -192,7 +195,7 @@ export function formatServerErrorToast(err) {
       REJECTED_ERROR_PREFIX + '：' + readable,
       MAX_TOAST_TEXT_LENGTH
     )
-    return { text, title: text, fullText: text }
+    return { text, title: readable, fullText: readable }
   }
   const text = SERVER_ERROR_TOAST_FALLBACK
   return { text, title: text, fullText: '' }

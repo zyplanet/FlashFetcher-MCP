@@ -189,15 +189,51 @@ describe('extension 5xx toast copy', () => {
     expect(toast.fullText).toBe(FULL_SINGLE)
   })
 
-  it('uses 请求被拒绝 with the untouched error sentence when there are no issues', () => {
+  it('uses 请求被拒绝 in the toast but keeps the raw error in title/form', () => {
     const toast = formatServerErrorToast({ code: 'Invalid download name' })
 
     expect(toast.text).toBe(REJECTED_ERROR_PREFIX + '：Invalid download name')
-    expect(toast.title).toBe(toast.text)
-    expect(toast.fullText).toBe(toast.text)
+    expect(toast.title).toBe('Invalid download name')
+    expect(toast.fullText).toBe('Invalid download name')
     expect(formatServerErrorForm({ code: 'Invalid download name' })).toBe(
-      toast.text
+      'Invalid download name'
     )
+  })
+
+  it('clips a long semantic toast at 80 but keeps the full error in title/form', () => {
+    const longError =
+      'Save directory is outside MOTRIX_ALLOWED_SAVE_DIRS: ' +
+      'C:/Users/operator/Desktop/' +
+      'x'.repeat(120)
+    const toast = formatServerErrorToast({ code: longError })
+
+    expect(
+      toast.text.startsWith(REJECTED_ERROR_PREFIX + '：Save directory')
+    ).toBe(true)
+    expect(toast.text).toHaveLength(MAX_TOAST_TEXT_LENGTH)
+    expect(toast.text.endsWith('…')).toBe(true)
+    expect(toast.title).toBe(longError)
+    expect(toast.fullText).toBe(longError)
+    expect(formatServerErrorForm({ code: longError })).toBe(longError)
+  })
+
+  it('normalizes raw unnormalized issues before formatting', () => {
+    const rawIssues = Array.from({ length: 12 }, (_, index) => ({
+      path: `f${index}`,
+      message: `bad ${index}`,
+    }))
+    const toast = formatServerErrorToast({
+      error: 'Invalid task create request',
+      issues: rawIssues,
+    })
+
+    expect(
+      toast.text.startsWith(VALIDATION_ERROR_PREFIX + '（共 10+ 处）：')
+    ).toBe(true)
+    expect(toast.title).toContain('f9: bad 9')
+    expect(toast.title).not.toContain('f10')
+    expect(toast.fullText).toBe(toast.title)
+    expect(toast.title.split('；')).toHaveLength(1 + MAX_ERROR_ISSUES)
   })
 
   it('falls back to the base copy without empty colons when nothing is readable', () => {
@@ -292,7 +328,7 @@ describe('TaskStore 5xx toasts', () => {
     expect(store.toast?.text).toBe(
       REJECTED_ERROR_PREFIX + '：Invalid download name'
     )
-    expect(store.toast?.title).toBe(store.toast?.text)
+    expect(store.toast?.title).toBe('Invalid download name')
 
     const result = await store._command('task-1', 'pause')
     expect(result.ok).toBe(false)
