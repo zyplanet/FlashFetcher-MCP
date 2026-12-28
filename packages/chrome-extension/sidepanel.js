@@ -2,7 +2,7 @@
 // detail drawer (18-key TaskView fields only) and the live probe/route event log.
 // The side panel is the preferred SSE owner; closing the view closes the stream.
 
-import { FILTER_KEYS, FILTER_LABELS } from './lib/api.js'
+import { FILTER_KEYS, FILTER_LABELS, formatErrorBrief } from './lib/api.js'
 import { CONN, TaskStore } from './lib/store.js'
 import {
   badge,
@@ -140,7 +140,7 @@ function render(s) {
 
   if (s.toast && s.toast.key !== lastToastKey) {
     lastToastKey = s.toast.key
-    showToast(s.toast.text, s.toast.tone)
+    showToast(s.toast.text, s.toast.tone, s.toast.title)
   }
 }
 
@@ -507,9 +507,11 @@ function renderDetail(s) {
 // ---------------------------------------------------------------------------
 // actions / toasts
 // ---------------------------------------------------------------------------
-function showToast(text, tone) {
+function showToast(text, tone, title) {
   if (!text || !dom.toast) return
   dom.toast.textContent = text
+  if (title) dom.toast.title = String(title)
+  else dom.toast.removeAttribute('title')
   dom.toast.className = 'toast' + (tone === 'error' ? ' tone-error' : '')
   dom.toast.classList.remove('hidden')
   if (toastTimer) clearTimeout(toastTimer)
@@ -528,16 +530,13 @@ async function act(promise) {
   if (res && !res.ok) {
     const err = res.error || {}
     if (err.kind === 'bad_request')
-      showToast(String(err.message || '参数错误'), 'error')
+      showToast(formatErrorBrief(err, '参数错误'), 'error')
     else if (
       err.kind === 'bad_request' ||
       err.kind === 'unknown' ||
       err.kind === 'unexpected'
     ) {
-      showToast(
-        '操作失败：' + (err.detail || err.message || err.code || 'unknown'),
-        'error'
-      )
+      showToast('操作失败：' + formatErrorBrief(err, 'unknown'), 'error')
     }
     // 404 / 5xx / 401 / offline toasts and state transitions are emitted by the store
   }

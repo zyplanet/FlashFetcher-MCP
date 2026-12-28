@@ -77,6 +77,94 @@ export function isValidTokenShape(token) {
   return typeof token === 'string' && TOKEN_PATTERN.test(token)
 }
 
+// Engine error bodies are `{ error: '<readable text>', issues?: [...] }`.
+// Bound what reaches the UI: at most 10 issues, each message 200 characters.
+export const MAX_ERROR_ISSUES = 10
+export const MAX_ISSUE_MESSAGE_LENGTH = 200
+export const MAX_TOAST_TEXT_LENGTH = 80
+export const SERVER_ERROR_TOAST_BASE = '服务内部错误（5xx），已保留当前列表'
+
+function clipText(text, max) {
+  const value = String(text || '')
+  if (value.length <= max) return value
+  return value.slice(0, max - 1) + '…'
+}
+
+export function normalizeIssues(value) {
+  if (!Array.isArray(value)) return []
+  const out = []
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') continue
+    const path = typeof raw.path === 'string' ? raw.path : ''
+    const message = clipText(
+      typeof raw.message === 'string' ? raw.message : '',
+      MAX_ISSUE_MESSAGE_LENGTH
+    )
+    if (!path && !message) continue
+    out.push({ path, message })
+    if (out.length >= MAX_ERROR_ISSUES) break
+  }
+  return out
+}
+
+/** One line for one schema issue: `field.path: message`. */
+export function formatIssue(issue) {
+  if (!issue || typeof issue !== 'object') return ''
+  const path = typeof issue.path === 'string' ? issue.path.trim() : ''
+  const message = typeof issue.message === 'string' ? issue.message.trim() : ''
+  if (path && message) return path + ': ' + message
+  return path || message
+}
+
+/**
+ * Readable failure sentence. The engine puts human text in top-level `error`
+ * (stored as `code`), not a machine code; keep `detail`/`message` as fallbacks.
+ */
+export function readableErrorText(err) {
+  const e = err || {}
+  const code = typeof e.code === 'string' ? e.code.trim() : ''
+  if (code && code !== 'server_error') return code
+  const detail = typeof e.detail === 'string' ? e.detail.trim() : ''
+  if (detail) return detail
+  const message = typeof e.message === 'string' ? e.message.trim() : ''
+  if (
+    message &&
+    message !== 'server_error' &&
+    message !== '请求失败' &&
+    message !== '服务错误'
+  )
+    return message
+  return ''
+}
+
+/** `<error>` plus the first field-level issue, or a non-empty fallback. */
+export function formatErrorBrief(err, fallback) {
+  const readable = readableErrorText(err)
+  const issues = err && Array.isArray(err.issues) ? err.issues : []
+  const first = formatIssue(issues[0])
+  const parts = [readable, first].filter(Boolean)
+  if (parts.length > 0) return parts.join('：')
+  return fallback || ''
+}
+
+/** 5xx toast: short visible summary (<= 80 chars) + full text for `title`. */
+export function formatServerErrorToast(err) {
+  const base = SERVER_ERROR_TOAST_BASE
+  const readable = readableErrorText(err)
+  const issues = err && Array.isArray(err.issues) ? err.issues : []
+  const issueLines = issues.map(formatIssue).filter(Boolean)
+  const brief = [readable, issueLines[0]].filter(Boolean).join('：')
+  const fullParts = []
+  if (readable) fullParts.push(readable)
+  for (const line of issueLines) fullParts.push(line)
+  const full = fullParts.length ? base + '：' + fullParts.join('；') : base
+  const text = clipText(
+    brief ? base + '：' + brief : base,
+    MAX_TOAST_TEXT_LENGTH
+  )
+  return { text, title: full }
+}
+
 export class ApiError extends Error {
   constructor(message, info) {
     super(message || 'request failed')
@@ -86,6 +174,7 @@ export class ApiError extends Error {
     this.status = typeof opts.status === 'number' ? opts.status : 0
     this.code = opts.code || null
     this.detail = typeof opts.detail === 'string' ? opts.detail : ''
+    this.issues = normalizeIssues(opts.issues)
   }
 }
 
@@ -97,6 +186,7 @@ export function describeError(err) {
       status: 0,
       code: null,
       detail: '',
+      issues: [],
     }
   if (err instanceof ApiError) {
     return {
@@ -105,6 +195,7 @@ export function describeError(err) {
       status: err.status,
       code: err.code,
       detail: err.detail,
+      issues: err.issues,
     }
   }
   return {
@@ -113,6 +204,7 @@ export function describeError(err) {
     status: 0,
     code: null,
     detail: '',
+    issues: [],
   }
 }
 
@@ -192,7 +284,13 @@ export function createApi(options) {
     }
     if (res.ok) return data
     const code = data && typeof data.error === 'string' ? data.error : null
-    const detail = data && typeof data.detail === 'string' ? data.detail : ''
+    const detail =
+      data && typeof data.detail === 'string'
+        ? data.detail
+        : data && typeof data.message === 'string'
+          ? data.message
+          : ''
+    const issues = normalizeIssues(data && data.issues)
     let kind = 'unexpected'
     if (res.status === 401 || res.status === 403) kind = 'unauthorized'
     else if (res.status === 404) kind = 'not_found'
@@ -204,6 +302,7 @@ export function createApi(options) {
       status: res.status,
       code,
       detail,
+      issues,
     })
   }
 

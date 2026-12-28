@@ -26,6 +26,7 @@ import {
   describeError,
   FILTER_KEYS,
   filterStatuses,
+  formatServerErrorToast,
   isFilterKey,
   isTerminal,
   normalizePort,
@@ -699,7 +700,7 @@ export class TaskStore {
     }
     if (kind === 'server') {
       this.lastError = { kind, message: err.message || '服务错误' }
-      this.emitToast('服务内部错误（5xx），已保留当前列表', 'error')
+      this._emitServerErrorToast(err)
       return
     }
     if (kind === 'not_found') {
@@ -713,12 +714,18 @@ export class TaskStore {
     this.emitToast(this.lastError.message, 'error')
   }
 
-  emitToast(text, tone) {
+  _emitServerErrorToast(err) {
+    const toast = formatServerErrorToast(err)
+    this.emitToast(toast.text, 'error', toast.title)
+  }
+
+  emitToast(text, tone, title) {
     this._toastSeq++
     this.toast = {
       key: this._toastSeq,
       text: String(text || ''),
       tone: tone || 'error',
+      title: typeof title === 'string' ? title : '',
     }
     this.emit()
   }
@@ -1031,8 +1038,7 @@ export class TaskStore {
       const error = describeError(err)
       if (error.kind === 'unauthorized' || error.kind === 'offline')
         this._handleFailure(err)
-      else if (error.kind === 'server')
-        this.emitToast('服务内部错误（5xx），已保留当前列表', 'error')
+      else if (error.kind === 'server') this._emitServerErrorToast(error)
       return { ok: false, error }
     }
   }
@@ -1076,7 +1082,7 @@ export class TaskStore {
         this.emitToast('任务已不存在，已从列表移除', 'error')
         this.emit()
       } else if (err && err.kind === 'server') {
-        this.emitToast('服务内部错误（5xx），已保留当前列表', 'error')
+        this._emitServerErrorToast(err)
       } else if (
         err &&
         (err.kind === 'unauthorized' || err.kind === 'offline')

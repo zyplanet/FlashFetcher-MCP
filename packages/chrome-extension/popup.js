@@ -2,7 +2,7 @@
 // Renders from the TaskStore; no chrome.* API is required to paint (missing
 // chrome.storage falls back to localStorage / memory inside lib/store.js).
 
-import { filterStatuses } from './lib/api.js'
+import { filterStatuses, formatErrorBrief } from './lib/api.js'
 import { CONN, TaskStore } from './lib/store.js'
 import {
   badge,
@@ -127,7 +127,7 @@ function render(s) {
 
   if (s.toast && s.toast.key !== lastToastKey) {
     lastToastKey = s.toast.key
-    showToast(s.toast.text, s.toast.tone)
+    showToast(s.toast.text, s.toast.tone, s.toast.title)
   }
 }
 
@@ -295,9 +295,11 @@ function noticeSubmitOutcome(all) {
   }
 }
 
-function showToast(text, tone) {
+function showToast(text, tone, title) {
   if (!text || !dom.toast) return
   dom.toast.textContent = text
+  if (title) dom.toast.title = String(title)
+  else dom.toast.removeAttribute('title')
   dom.toast.className = 'toast' + (tone === 'error' ? ' tone-error' : '')
   dom.toast.classList.remove('hidden')
   if (toastTimer) clearTimeout(toastTimer)
@@ -363,7 +365,7 @@ function handleSubmitError(error, payload) {
     return
   }
   if (err.kind === 'bad_request') {
-    setFormMsg('参数错误：' + (err.detail || err.code || 'bad_request'))
+    setFormMsg('参数错误：' + formatErrorBrief(err, 'bad_request'))
     return
   }
   if (err.kind === 'server') {
