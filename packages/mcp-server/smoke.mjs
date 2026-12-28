@@ -273,6 +273,34 @@ async function main() {
       `[smoke] download ok: ${view.task_id} → ${view.dest} (${destInfo.size} bytes, verified=${view.verified})`
     )
 
+    const defaultDownload = await client.callTool('download', {
+      url: `http://127.0.0.1:${sourcePort}/payload-default.bin`,
+      filename: 'smoke-default-dir.bin',
+      wait: true,
+      timeout_s: 90,
+    })
+    if (defaultDownload.isError)
+      throw new Error(
+        `download without save_dir failed: ${JSON.stringify(defaultDownload.payload)}`
+      )
+    const defaultView = defaultDownload.payload
+    if (defaultView.status !== 'done')
+      throw new Error(
+        `download without save_dir status ${defaultView.status}: ${JSON.stringify(defaultView)}`
+      )
+    if (path.dirname(path.resolve(defaultView.dest)) !== path.resolve(saveDir))
+      throw new Error(
+        `download without save_dir landed in ${defaultView.dest}, expected under ${saveDir}`
+      )
+    const defaultDestInfo = await stat(defaultView.dest)
+    if (defaultDestInfo.size !== PAYLOAD_BYTES)
+      throw new Error(
+        `default dest size ${defaultDestInfo.size} != ${PAYLOAD_BYTES}`
+      )
+    console.log(
+      `[smoke] download without save_dir ok: ${defaultView.task_id} → ${defaultView.dest}`
+    )
+
     const listed = await client.callTool('list_downloads', { limit: 10 })
     if (listed.isError || listed.payload.total < 1)
       throw new Error(`list_downloads: ${JSON.stringify(listed.payload)}`)

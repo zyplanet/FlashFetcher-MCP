@@ -136,7 +136,7 @@ export class MediaSelectionRecords {
             name: title,
             type: TaskType.Http,
             kind: TaskKind.Direct,
-            saveDir: entry.request.saveDir,
+            saveDir: entry.request.saveDir ?? '',
             createdAt: prior?.createdAt ?? entry.createdAt,
             updatedAt: now,
             status,

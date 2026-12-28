@@ -105,11 +105,18 @@ export enum DownloadErrorCode {
   BtTrackerError = 'DL_BT_TRACKER_ERROR',
 }
 
+/** One field-level validation failure, safe to serialize to API clients. */
+export interface AppErrorIssue {
+  path: string
+  message: string
+}
+
 export class AppError extends Error {
   constructor(
     public readonly code: ErrorCode,
     message: string,
-    public readonly cause?: unknown
+    public readonly cause?: unknown,
+    public readonly issues: readonly AppErrorIssue[] = []
   ) {
     super(message)
     this.name = 'AppError'

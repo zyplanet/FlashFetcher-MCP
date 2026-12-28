@@ -1375,6 +1375,7 @@ async function main() {
     settings: () => settingsManager.getMedia(),
     task: (id) => taskManager.getById(id),
     directory: (dir) => downloadPathPolicy.prepareSaveDir(dir),
+    defaultSaveDir: () => settingsManager.getApp().defaultSaveDir,
     create: (req) => createSelectedTask(req),
     runTaskMutation: (ids, operation) =>
       taskInspectorActivityRuntime.runTaskMutation(ids, operation),

@@ -4,6 +4,7 @@ import { parseLastEventId } from '@core/events/replayable-event-log'
 import type { CapabilityHost } from '@core/plugin/capabilities/interface'
 import fastifyStatic from '@fastify/static'
 import websocket from '@fastify/websocket'
+import { AppError, type AppErrorIssue } from '@shared/errors'
 import { BridgeCommands, BridgeQueries } from '@shared/protocol/bridge'
 import { Commands } from '@shared/protocol/commands'
 import {
@@ -82,6 +83,20 @@ function sendRpcValue(reply: FastifyReply, value: unknown) {
   // Fastify sends strings as plain text and undefined without a JSON body.
   // Every renderer RPC response must be consumable with Response.json().
   return reply.type('application/json').send(JSON.stringify(value ?? null))
+}
+
+/** Preserve field-level validation issues alongside the error message. */
+function rpcErrorPayload(err: unknown): {
+  error: string
+  issues?: readonly AppErrorIssue[]
+} {
+  const payload: { error: string; issues?: readonly AppErrorIssue[] } = {
+    error: (err as Error).message,
+  }
+  if (err instanceof AppError && err.issues.length > 0) {
+    payload.issues = err.issues
+  }
+  return payload
 }
 
 async function directoryRpc(
@@ -263,7 +278,7 @@ export async function createApp(
       req.log.error({ err }, 'command handler failed')
       return reply
         .code(err instanceof ServiceUnavailableError ? 503 : 500)
-        .send({ error: (err as Error).message })
+        .send(rpcErrorPayload(err))
     }
   }
 
@@ -339,7 +354,7 @@ export async function createApp(
         }
         return reply
           .code(err instanceof ServiceUnavailableError ? 503 : 500)
-          .send({ error: (err as Error).message })
+          .send(rpcErrorPayload(err))
       }
     }
   )

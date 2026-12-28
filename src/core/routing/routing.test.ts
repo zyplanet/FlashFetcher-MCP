@@ -128,6 +128,16 @@ describe('DirectFirstPolicy', () => {
       })
     ).toEqual(['127.0.0.1:8888'])
   })
+
+  it('orders environment candidates HTTPS_PROXY before HTTP_PROXY and ALL_PROXY', () => {
+    expect(
+      discoverProxyCandidates({
+        ALL_PROXY: 'http://127.0.0.1:1080',
+        HTTP_PROXY: 'http://127.0.0.1:8080',
+        HTTPS_PROXY: 'http://127.0.0.1:3128',
+      })
+    ).toEqual(['127.0.0.1:3128', '127.0.0.1:8080', '127.0.0.1:1080'])
+  })
 })
 
 describe('probeDirect / fetchResourceMetadata', () => {

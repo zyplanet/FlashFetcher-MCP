@@ -198,6 +198,19 @@ describe('source admission before side effects', () => {
     expect(deps.addUri).not.toHaveBeenCalled()
   })
 
+  it('resolves an omitted http saveDir to the default before directory admission', async () => {
+    const prepareSaveDir = vi.fn(async (requested: string) => requested)
+    const deps = makeDeps({
+      prepareSaveDir,
+      defaultSaveDir: '/fallback',
+    })
+    const { saveDir: _omitted, ...request } = httpRequest()
+
+    await handleCreateTask(request, deps)
+
+    expect(prepareSaveDir).toHaveBeenCalledWith('/fallback')
+  })
+
   it('stops a delegated download before publication if the directory grant changes', async () => {
     const deps = makeDeps({ prepareSaveDir: async () => '/canonical' })
     const revalidateSaveDir = vi.fn(async () => {
@@ -3821,5 +3834,67 @@ describe('V-1: user_proxy routing keeps the caller checksum', () => {
     expect(task.sha256Expected).toBeNull()
     expect(task.identityStrength).toBe('none')
     expect(task.identitySnapshot).toBeNull()
+  })
+})
+
+// Environment proxy fallback (persisted settings disabled) is the engine-wide
+// default route on proxy-only hosts, so routing reports it up front.
+describe('environment proxy routing', () => {
+  function environmentRoutingDeps() {
+    const deps = makeDeps({
+      appliedProxySnapshot: { proxy: 'http://127.0.0.1:3128', noProxy: '' },
+    })
+    deps.dlRouting = true
+    const probe = vi.fn(async () => null)
+    const capture = vi.fn(async () => null)
+    deps.directResourceValidator = { probe, capture } as never
+    return { deps, probe, capture }
+  }
+
+  it('routes an unproxied task through the applied environment proxy', async () => {
+    const { deps, probe } = environmentRoutingDeps()
+    const events: Array<{ event: string; payload: unknown }> = []
+    ;(deps.eventBus.emit as ReturnType<typeof vi.fn>).mockImplementation(
+      (event: string, payload: unknown) => {
+        events.push({ event, payload })
+      }
+    )
+
+    const result = await handleCreateTask(
+      { type: 'http', uris: ['https://a/b'], headers: [] },
+      deps
+    )
+
+    expect(result.outcome).toBe('created')
+    const task = lastAddedTask(deps)
+    expect(task.route).toBe('proxy:127.0.0.1:3128')
+    expect(events.some((e) => e.event === Events.ProbeEvent)).toBe(false)
+    // Optional filename metadata discovery follows the same environment proxy.
+    expect(probe).toHaveBeenCalledWith('https://a/b', {
+      proxy: 'http://127.0.0.1:3128',
+    })
+    const options = deps.addUri.mock.calls[0]?.[1] as Record<string, unknown>
+    // The engine-wide --all-proxy carries the environment endpoint; the task
+    // must not write a competing per-task override.
+    expect(options['all-proxy']).toBeUndefined()
+  })
+
+  it('lets a per-task proxy override the environment proxy', async () => {
+    const { deps } = environmentRoutingDeps()
+
+    await handleCreateTask(
+      {
+        type: 'http',
+        uris: ['https://a/b'],
+        headers: [],
+        proxy: 'http://127.0.0.1:18080',
+      },
+      deps
+    )
+
+    const task = lastAddedTask(deps)
+    expect(task.route).toBe('proxy:127.0.0.1:18080')
+    const options = deps.addUri.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(options['all-proxy']).toBe('http://127.0.0.1:18080')
   })
 })

@@ -55,6 +55,7 @@ interface Deps {
   owner?: () => string
   resumeOwner?: (owner: string, operation: () => Promise<void>) => Promise<void>
   validateRoute?: (proxy: string | undefined) => void
+  defaultSaveDir?: () => string
   create: (request: TaskCreateRequest) => Promise<TaskCreateCommandResult>
   directory: (dir: string) => Promise<string>
   task: (id: string) => DownloadTask | undefined
@@ -489,10 +490,12 @@ export class MediaSelectionQueue {
           throw new Error('Expected a video page')
         if (!req.requestId) throw new Error('A selection requires a request ID')
         const id = req.requestId
-        let saveDir = directories.get(req.saveDir)
+        const requestedSaveDir = req.saveDir ?? this.deps.defaultSaveDir?.()
+        if (!requestedSaveDir) throw new Error('Expected save directory')
+        let saveDir = directories.get(requestedSaveDir)
         if (!saveDir) {
-          saveDir = await this.deps.directory(req.saveDir)
-          directories.set(req.saveDir, saveDir)
+          saveDir = await this.deps.directory(requestedSaveDir)
+          directories.set(requestedSaveDir, saveDir)
         }
         const request = { ...req, requestId: id, saveDir }
         const prior = this.entries.get(id) ?? batch.get(id)

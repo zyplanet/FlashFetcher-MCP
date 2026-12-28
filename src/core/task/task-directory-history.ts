@@ -6,6 +6,7 @@ import type { DirectoryPreferencesResult } from '@shared/schemas/directory-prefe
 export function createTaskDirectoryHistory(deps: {
   recordRecent: (path: string) => Promise<DirectoryPreferencesResult>
   runWork?: (operation: () => Promise<void>) => Promise<void>
+  getDefaultSaveDir?: () => string
 }) {
   const log = getLogger('task-directory-history')
   const record = (path: string): void => {
@@ -38,7 +39,8 @@ export function createTaskDirectoryHistory(deps: {
             result.outcome === 'rechecked' ||
             result.ok === true)
         ) {
-          record(parsed.data.saveDir)
+          const savedDir = parsed.data.saveDir ?? deps.getDefaultSaveDir?.()
+          if (savedDir) record(savedDir)
         }
         return result
       }

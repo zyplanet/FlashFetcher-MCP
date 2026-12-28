@@ -392,9 +392,10 @@ export const transport: Transport = {
       }
       case Commands.CreateTask: {
         const request = taskCreateRequestSchema.parse(args[0])
+        const saveDir = request.saveDir ?? settings.app.defaultSaveDir
         if (fixtureState.taskCreateFailure)
           throw new Error('The fixture rejected this download.')
-        if (!canVisit(request.saveDir))
+        if (!canVisit(saveDir))
           throw new Error('The download folder is unavailable.')
         // Both hosts record an accepted request's saveDir and broadcast the
         // shared preferences event; rejected submissions never write history.
@@ -403,8 +404,8 @@ export const transport: Transport = {
           setPreferences({
             ...current,
             recent: [
-              request.saveDir,
-              ...current.recent.filter((path) => path !== request.saveDir),
+              saveDir,
+              ...current.recent.filter((path) => path !== saveDir),
             ].slice(0, 10),
           })
         }

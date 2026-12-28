@@ -126,7 +126,8 @@ const httpTaskRequestSchema = z.object({
   uris: z.array(z.string()).min(1).max(MAX_MIRROR_URIS),
   parseAsVideo: z.boolean().optional(),
   mediaHeight: z.number().int().min(1).max(16384).optional(),
-  saveDir: z.string().min(1),
+  // Omitted → the host resolves the configured default save directory.
+  saveDir: z.string().min(1).optional(),
   filename: z.string().optional(),
   connections: z.number().int().min(1).max(128).optional(),
   headers: z.array(httpHeaderSchema).default([]),

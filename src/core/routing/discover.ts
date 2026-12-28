@@ -9,11 +9,11 @@ export function discoverProxyCandidates(
 ): string[] {
   const out: string[] = []
   for (const key of [
-    'HTTP_PROXY',
     'HTTPS_PROXY',
-    'ALL_PROXY',
-    'http_proxy',
     'https_proxy',
+    'HTTP_PROXY',
+    'http_proxy',
+    'ALL_PROXY',
     'all_proxy',
   ]) {
     const raw = env[key]?.trim()

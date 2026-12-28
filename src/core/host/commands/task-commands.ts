@@ -444,6 +444,7 @@ export function buildCoreTaskCommands(
     recordRecent: (dirPath) =>
       directoryPreferences.mutate({ action: 'recordRecent', path: dirPath }),
     runWork: ctx.trackDirectoryHistoryWork,
+    getDefaultSaveDir: () => settingsManager.getApp().defaultSaveDir,
   })
 
   ctx.bindMediaCreate?.(
@@ -509,6 +510,12 @@ export function buildCoreTaskCommands(
       const parsed = taskCreateRequestSchema.safeParse(request)
       if (parsed.success) {
         const req = parsed.data
+        if (req.type === 'http' && !req.saveDir) {
+          // Honor the MCP/API contract: an omitted saveDir resolves to the
+          // configured default, then passes the same prepareSaveDir root check.
+          req.saveDir = settingsManager.getApp().defaultSaveDir
+          request = req
+        }
         if (req.type === 'http') {
           if (!req.uris[0].startsWith('ftp:'))
             await activatePluginsForTask('http', req.uris[0] ?? '')

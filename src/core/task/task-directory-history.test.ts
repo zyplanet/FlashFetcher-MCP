@@ -61,6 +61,18 @@ describe('task directory history', () => {
     }
   )
 
+  it('records the configured default directory when saveDir is omitted', async () => {
+    const recordRecent = vi.fn(async () => saved)
+    const create = createTaskDirectoryHistory({
+      recordRecent,
+      getDefaultSaveDir: () => '/default',
+    }).wrap(async () => ({ outcome: 'created' }))
+    const { saveDir: _omitted, ...input } = request()
+
+    await expect(create(input)).resolves.toEqual({ outcome: 'created' })
+    expect(recordRecent).toHaveBeenCalledExactlyOnceWith('/default')
+  })
+
   it('does not record a rejected task', async () => {
     const recordRecent = vi.fn()
     const create = createTaskDirectoryHistory({ recordRecent }).wrap(

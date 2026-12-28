@@ -1,3 +1,4 @@
+import { admitTaskCreateRequest } from '@core/task/source-admission'
 import { AppError, ErrorCode } from '@shared/errors'
 import { Commands } from '@shared/protocol/commands'
 import { PROTOCOL_ENVELOPE_VERSION } from '@shared/protocol/errors'
@@ -175,6 +176,31 @@ describe('rpc routes', () => {
       await app.close()
     }
   )
+
+  it('returns field-level validation issues for an invalid task create request', async () => {
+    const app = await createApp({
+      commandHandlers: {
+        [Commands.CreateTask]: async (request: unknown) =>
+          admitTaskCreateRequest(request),
+      },
+      queryHandlers: {},
+    })
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/rpc/command/${encodeURIComponent(Commands.CreateTask)}`,
+        payload: { args: [{ type: 'http' }] },
+      })
+
+      expect(res.statusCode).toBe(500)
+      expect(res.json()).toMatchObject({
+        error: 'Invalid task create request',
+        issues: [{ path: 'uris', message: expect.any(String) }],
+      })
+    } finally {
+      await app.close()
+    }
+  })
 
   it('maps a circular Activity success before Fastify serializes it', async () => {
     const poisoned = makeTaskInspectorActivitySnapshot('task-1') as ReturnType<

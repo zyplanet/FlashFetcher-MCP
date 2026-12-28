@@ -8,8 +8,34 @@ import {
   proxyToFetchUrl,
   proxyToUrl,
 } from './serializers'
+import { parseProxyEnvironment } from './system-proxy'
 
 const LOOPBACK_HOST = '127.0.0.1'
+
+/**
+ * Conventional process-environment proxy variables are a global fallback for
+ * hosts without a configured proxy (headless server deployments). They apply
+ * only when persisted proxy settings are disabled.
+ */
+function environmentProxySettings(): ProxySettings | null {
+  const parsed = parseProxyEnvironment(process.env)
+  if (!parsed) return null
+  return {
+    enabled: true,
+    protocol: parsed.protocol,
+    host: parsed.host,
+    port: parsed.port,
+    user: parsed.user ?? '',
+    password: parsed.password ?? '',
+    bypass: parsed.bypass ?? [],
+    scopes: {
+      download: true,
+      updateApp: false,
+      updateTrackers: true,
+      plugins: false,
+    },
+  }
+}
 
 export interface LocalProxyServer {
   port: number
@@ -63,6 +89,7 @@ export class ProxyBridgeManager implements ProxyBridgeResolver {
   private localProxyUsername = ''
   private localProxyPassword = ''
   private lifecycle: Promise<void> = Promise.resolve()
+  private warnedNoProxy = false
 
   constructor(
     private readonly createServer: LocalProxyServerFactory = createLocalProxyServer,
@@ -73,29 +100,56 @@ export class ProxyBridgeManager implements ProxyBridgeResolver {
     settings: ProxySettings
   ): Promise<Aria2ProxyOptions | null> {
     return this.runExclusive(async () => {
-      await this.reconcileLocked(settings)
-      if (settings.protocol !== 'socks5') {
-        return proxyToAria2Options(settings)
+      const effective = this.effectiveProxySettings(settings)
+      if (!effective) {
+        if (!this.warnedNoProxy) {
+          this.warnedNoProxy = true
+          this.log.warn('no proxy configured; direct connections only')
+        }
+        await this.reconcileLocked(settings)
+        return null
       }
-      if (!this.isUsable(settings, 'download')) return null
+      await this.reconcileLocked(effective)
+      if (effective.protocol !== 'socks5') {
+        return proxyToAria2Options(effective)
+      }
+      if (!this.isUsable(effective, 'download')) return null
 
-      const localProxyUrl = await this.resolveSocks5Locked(settings)
+      const localProxyUrl = await this.resolveSocks5Locked(effective)
       return {
         allProxy: localProxyUrl,
-        noProxy: settings.bypass.join(','),
+        noProxy: effective.bypass.join(','),
       }
     })
   }
 
   async resolveForFetch(settings: ProxySettings): Promise<string | null> {
     return this.runExclusive(async () => {
-      await this.reconcileLocked(settings)
-      if (settings.protocol !== 'socks5') {
-        return proxyToFetchUrl(settings)
+      const effective = this.effectiveProxySettings(settings)
+      if (!effective) {
+        await this.reconcileLocked(settings)
+        return null
       }
-      if (!this.isUsable(settings, 'updateTrackers')) return null
-      return this.resolveSocks5Locked(settings)
+      await this.reconcileLocked(effective)
+      if (effective.protocol !== 'socks5') {
+        return proxyToFetchUrl(effective)
+      }
+      if (!this.isUsable(effective, 'updateTrackers')) return null
+      return this.resolveSocks5Locked(effective)
     })
+  }
+
+  /** Persisted settings win; environment variables only fill a disabled slot. */
+  private effectiveProxySettings(
+    settings: ProxySettings
+  ): ProxySettings | null {
+    if (settings.enabled) {
+      this.warnedNoProxy = false
+      return settings
+    }
+    const fromEnvironment = environmentProxySettings()
+    if (fromEnvironment) this.warnedNoProxy = false
+    return fromEnvironment
   }
 
   async reconcile(settings: ProxySettings): Promise<void> {

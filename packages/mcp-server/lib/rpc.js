@@ -80,6 +80,19 @@ export function createRpc(options) {
       }
     }
     if (res.ok) return data
+    const issues =
+      data && typeof data === 'object' && Array.isArray(data.issues)
+        ? data.issues
+            .filter(
+              (issue) =>
+                issue &&
+                typeof issue === 'object' &&
+                typeof issue.path === 'string' &&
+                typeof issue.message === 'string'
+            )
+            .slice(0, 3)
+            .map((issue) => `${issue.path}: ${issue.message}`)
+        : []
     const detail =
       data && typeof data === 'object'
         ? (typeof data.detail === 'string' && data.detail) ||
@@ -87,7 +100,11 @@ export function createRpc(options) {
           (typeof data.message === 'string' && data.message) ||
           ''
         : ''
-    const message = detail || `engine responded HTTP ${res.status}`
+    const issueSummary = issues.join('; ')
+    const message =
+      detail && issueSummary
+        ? `${detail} (${issueSummary})`
+        : detail || issueSummary || `engine responded HTTP ${res.status}`
     if (res.status === 401 || res.status === 403)
       throw new RpcError('unauthorized', message, { status: res.status })
     if (res.status === 404)

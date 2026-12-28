@@ -2916,6 +2916,7 @@ async function initializeMainProcess(): Promise<void> {
     settings: () => settingsManager.getMedia(),
     task: (id) => taskManager.getById(id),
     directory: canonicalizeSaveDir,
+    defaultSaveDir: () => settingsManager.getApp().defaultSaveDir,
     create: (req) => createSelectedTask(req),
     runTaskMutation: (ids, operation) =>
       activeTaskInspectorActivityRuntime.runTaskMutation(ids, operation),

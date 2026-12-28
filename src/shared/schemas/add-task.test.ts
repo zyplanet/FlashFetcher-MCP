@@ -151,6 +151,28 @@ describe('taskCreateRequestSchema', () => {
     expect(result.success).toBe(true)
   })
 
+  it('accepts an http request that omits saveDir', () => {
+    const result = taskCreateRequestSchema.safeParse({
+      type: 'http',
+      uris: ['https://a/b'],
+      headers: [],
+    })
+    expect(result.success).toBe(true)
+    if (result.success) expect(result.data.saveDir).toBeUndefined()
+  })
+
+  it('still rejects an explicitly empty saveDir', () => {
+    const result = taskCreateRequestSchema.safeParse({
+      type: 'http',
+      uris: ['https://a/b'],
+      saveDir: '',
+      headers: [],
+    })
+    expect(result.success).toBe(false)
+    if (!result.success)
+      expect(result.error.issues[0].path).toEqual(['saveDir'])
+  })
+
   it('rejects http request with empty uris', () => {
     const result = taskCreateRequestSchema.safeParse({
       type: 'http',

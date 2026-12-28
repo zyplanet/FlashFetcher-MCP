@@ -49,6 +49,7 @@ import {
 import type { SettingsManager } from '@core/settings/settings-manager'
 import { INCOMPLETE_SUFFIX } from '@shared/constants/incomplete'
 import { AppError, DownloadErrorCode, ErrorCode } from '@shared/errors'
+import { schemaIssuesToAppErrorIssues } from '@shared/lib/app-error-issues'
 import { formatFileSelection } from '@shared/lib/file-selection-ranges'
 import { classifyMediaUrl } from '@shared/lib/media-url'
 import { Events } from '@shared/protocol/events'
@@ -438,9 +439,12 @@ async function handleCreateTaskUnderAdmission(
 ): Promise<TaskCreateSuccessResult> {
   const parsed = taskCreateRequestSchema.safeParse(rawRequest)
   if (!parsed.success) {
+    const issues = schemaIssuesToAppErrorIssues(parsed.error.issues)
     throw new AppError(
       ErrorCode.IpcInvalidPayload,
-      `Invalid task create request: ${parsed.error.message}`
+      `Invalid task create request: ${parsed.error.message}`,
+      undefined,
+      issues
     )
   }
 
@@ -1186,7 +1190,8 @@ async function handleCreateTaskUnderAdmission(
           const requestContext = directResourceRequestContext(
             params,
             appliedProxySnapshot ?? null,
-            deps.dlRouting === true
+            deps.dlRouting === true &&
+              !environmentProxyForTask(deps, appliedProxySnapshot)
           )
           resourceMetadata = requestContext
             ? await deps.directResourceValidator.probe(uri, requestContext)
@@ -1233,7 +1238,8 @@ async function handleCreateTaskUnderAdmission(
         const requestContext = directResourceRequestContext(
           params,
           appliedProxySnapshot ?? null,
-          deps.dlRouting === true
+          deps.dlRouting === true &&
+            !environmentProxyForTask(deps, appliedProxySnapshot)
         )
         const resourceValidator = resourceProbeAttempted
           ? resourceMetadata?.validator
@@ -1594,17 +1600,22 @@ async function handleCreateTaskUnderAdmission(
       deps.publishTaskUpdate() // created
       const targetUrl = httpParams.uris[0] as string
       const userProxy = req.proxy?.trim()
-      if (userProxy) {
-        // A caller-supplied proxy always wins; routing stages are skipped
-        // (null → routed) and the decision is recorded as `user_proxy`.
-        const transportId = proxyTransportId(userProxy)
+      // Persisted proxy settings keep the direct-first policy. When those are
+      // disabled, an applied environment proxy is the engine-wide default and
+      // fixes the route up front (same shape as a per-task proxy).
+      const environmentProxy = userProxy
+        ? null
+        : environmentProxyForTask(deps, appliedProxySnapshot)
+      const configuredProxy = userProxy || environmentProxy
+      if (configuredProxy) {
+        const transportId = proxyTransportId(configuredProxy)
         task.route = transportId
         task.slow = false
-        // V-1: the user_proxy short-circuit must still carry the caller's
-        // checksum down to the engine. No metadata is fetched on this path
-        // (probing is skipped on purpose), so the artifact identity is
-        // unknown: record it explicitly as `none` instead of leaving the
-        // fields unset, and keep aria2's resume policy at `none`.
+        // V-1: the short-circuit must still carry the caller's checksum down
+        // to the engine. No metadata is fetched on this path (probing is
+        // skipped on purpose), so the artifact identity is unknown: record it
+        // explicitly as `none` instead of leaving the fields unset, and keep
+        // aria2's resume policy at `none`.
         task.identityStrength = 'none'
         task.identitySnapshot = null
         task.sha256Expected = req.sha256Expected ?? null
@@ -1615,7 +1626,7 @@ async function handleCreateTaskUnderAdmission(
           segment_idx: null,
           from_transport: DIRECT_TRANSPORT_ID,
           to_transport: transportId,
-          reason: 'user_proxy',
+          reason: userProxy ? 'user_proxy' : 'initial_select',
           ttfb_ms: 0,
           redirect_count: 0,
           bytes_at_switch: 0,
@@ -1989,7 +2000,20 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
   return Uint8Array.from(Buffer.from(b64, 'base64'))
 }
 
-/** `http://u:p@h:p` → `proxy:h:port` (credentials stripped for the event). */
+/**
+ * The applied engine-wide proxy when it comes from the process environment:
+ * persisted proxy settings are disabled but an environment proxy was applied.
+ */
+function environmentProxyForTask(
+  deps: Pick<CreateTaskDeps, 'settingsManager'>,
+  snapshot: AppliedDownloadProxySnapshot | null | undefined
+): string | null {
+  if (!snapshot?.proxy) return null
+  if (deps.settingsManager.getProxy().enabled) return null
+  return snapshot.proxy
+}
+
+/** `http://u:***@h:p` → `proxy:h:port` (credentials stripped for the event). */
 function proxyTransportId(proxyUrl: string): string {
   try {
     const normalized = /^[a-z]+:\/\//i.test(proxyUrl)
