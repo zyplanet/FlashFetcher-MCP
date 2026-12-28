@@ -9,6 +9,8 @@
 //   * No 409: a same-name conflict becomes an `error` task.
 
 export const DEFAULT_PORT = 8080
+export const DEFAULT_TIMEOUT_MS = 10000
+export const CREATE_TASK_TIMEOUT_MS = 60000
 
 export const ALL_STATUSES = Object.freeze([
   'created',
@@ -257,7 +259,7 @@ export function createApi(options) {
     typeof opts.getToken === 'function' ? opts.getToken : () => ''
   const fetchImpl = opts.fetchImpl || null
   const defaultTimeoutMs =
-    typeof opts.timeoutMs === 'number' ? opts.timeoutMs : 10000
+    typeof opts.timeoutMs === 'number' ? opts.timeoutMs : DEFAULT_TIMEOUT_MS
   const doFetch =
     fetchImpl ||
     (typeof fetch === 'function' ? (...args) => fetch(...args) : null)
@@ -304,7 +306,7 @@ export function createApi(options) {
       if (timer) clearTimeout(timer)
       const aborted = err && err.name === 'AbortError'
       throw new ApiError(aborted ? 'request timed out' : 'daemon unreachable', {
-        kind: 'offline',
+        kind: aborted ? 'timeout' : 'offline',
         message: aborted ? 'timeout' : 'daemon_unreachable',
       })
     }
@@ -395,7 +397,9 @@ export function createApi(options) {
         saveDir: String(r.saveDir || ''),
       }
       if (r.filename) body.filename = String(r.filename)
-      return command(CHANNELS.createTask, [body])
+      return command(CHANNELS.createTask, [body], {
+        timeoutMs: CREATE_TASK_TIMEOUT_MS,
+      })
     },
 
     async pauseTask(id) {

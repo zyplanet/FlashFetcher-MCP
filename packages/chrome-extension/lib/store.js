@@ -47,6 +47,10 @@ export const POLL_DETAIL_MS = 1000
 export const HEALTH_RETRY_MS = 5000
 export const POLL_SAFETY_MS = 60000 // 60s safety reconcile while conn === LIVE
 export const TASK_RECONCILE_MS = 80 // taskEvent -> query:getTaskDetail coalescing
+export const POLL_TIMEOUT_THRESHOLD = 3
+export const POLL_TIMEOUT_COOLDOWN_MS = 60000
+export const POLL_TIMEOUT_TOAST = '请求超时，请检查网络或代理'
+export const COMMAND_TIMEOUT_TOAST = '操作超时，请稍后重试'
 export const DEFAULT_SETTINGS = Object.freeze({
   port: DEFAULT_PORT,
   token: '',
@@ -272,6 +276,8 @@ export class TaskStore {
 
     this._cache = { epoch: null, lastEventId: null }
     this._toastSeq = 0
+    this._pollTimeoutCount = 0
+    this._lastTimeoutToastAt = 0
     this._alignGen = 0
     this._started = false
     this._stopped = false
@@ -447,6 +453,9 @@ export class TaskStore {
     } catch (err) {
       if (gen !== this._alignGen || this._stopped) return
       this._handleFailure(err)
+      // A timeout keeps the live connection state; retry alignment rather
+      // than freezing in syncing.
+      if (err && err.kind === 'timeout') this._scheduleHealthRetry()
       return
     }
     if (gen !== this._alignGen || this._stopped) return
@@ -662,6 +671,7 @@ export class TaskStore {
     } catch (err) {
       if (gen !== this._alignGen || this._stopped) return
       this._handleFailure(err)
+      if (err && err.kind === 'timeout') this._scheduleHealthRetry()
       return
     }
     if (gen !== this._alignGen || this._stopped) return
@@ -680,7 +690,7 @@ export class TaskStore {
     this.emit()
   }
 
-  _handleFailure(err) {
+  _handleFailure(err, options) {
     const kind = err && err.kind ? err.kind : 'unknown'
     if (kind === 'unauthorized') {
       this.lastError = { kind, message: 'token 失效' }
@@ -698,6 +708,12 @@ export class TaskStore {
       this._scheduleHealthRetry()
       return
     }
+    if (kind === 'timeout') {
+      // A slow request is not a dead server: keep conn/stream/timers intact.
+      this.lastError = { kind, message: 'timeout' }
+      if (options && options.countPollTimeout) this._notePollTimeout()
+      return
+    }
     if (kind === 'server') {
       this.lastError = { kind, message: err.message || '服务错误' }
       this._emitServerErrorToast(err)
@@ -712,6 +728,23 @@ export class TaskStore {
       message: err && err.message ? err.message : '请求失败',
     }
     this.emitToast(this.lastError.message, 'error')
+  }
+
+  _notePollTimeout() {
+    this._pollTimeoutCount += 1
+    if (this._pollTimeoutCount < POLL_TIMEOUT_THRESHOLD) return
+    const now = Date.now()
+    if (
+      this._lastTimeoutToastAt > 0 &&
+      now - this._lastTimeoutToastAt < POLL_TIMEOUT_COOLDOWN_MS
+    )
+      return
+    this._lastTimeoutToastAt = now
+    this.emitToast(POLL_TIMEOUT_TOAST, 'error')
+  }
+
+  _resetPollTimeout() {
+    this._pollTimeoutCount = 0
   }
 
   _emitServerErrorToast(err) {
@@ -763,12 +796,13 @@ export class TaskStore {
     if (!this._wantListPoll()) return
     try {
       const tasks = await this.api.listTasks()
+      this._resetPollTimeout()
       this._applyPage(tasks, 'prefix')
       this._resort()
       this._persistCache()
       this.emit()
     } catch (err) {
-      this._handleFailure(err)
+      this._handleFailure(err, { countPollTimeout: true })
       if (this._stopped || this.conn !== CONN.LIVE) return
     }
     if (this._wantListPoll()) this._scheduleListPoll(POLL_LIST_MS)
@@ -798,6 +832,7 @@ export class TaskStore {
     let reachedTerminal = false
     try {
       const snap = await this.api.getTask(id)
+      this._resetPollTimeout()
       if (this.detailId !== id) return
       if (snap === null) {
         // null detail == the old 404: the row is gone.
@@ -825,7 +860,7 @@ export class TaskStore {
         this.emit()
         return
       }
-      this._handleFailure(err)
+      this._handleFailure(err, { countPollTimeout: true })
       if (this._stopped || this.conn !== CONN.LIVE) return
     }
     if (this.detailId !== id || reachedTerminal) return
@@ -1083,6 +1118,12 @@ export class TaskStore {
         this.emit()
       } else if (err && err.kind === 'server') {
         this._emitServerErrorToast(err)
+      } else if (err && err.kind === 'timeout') {
+        this.emitToast(
+          COMMAND_TIMEOUT_TOAST,
+          'error',
+          err.message ? String(err.message) : ''
+        )
       } else if (
         err &&
         (err.kind === 'unauthorized' || err.kind === 'offline')

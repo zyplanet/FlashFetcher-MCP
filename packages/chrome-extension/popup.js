@@ -343,6 +343,7 @@ async function onSubmit(ev) {
 
 async function doSubmit(payload) {
   dom.submitBtn.disabled = true
+  dom.submitBtn.textContent = '提交中…'
   try {
     const res = await store.submit(payload)
     if (res.ok) {
@@ -359,6 +360,7 @@ async function doSubmit(payload) {
     }
   } finally {
     dom.submitBtn.disabled = false
+    dom.submitBtn.textContent = '下载'
   }
 }
 
@@ -376,6 +378,12 @@ function handleSubmitError(error, payload) {
     // 5xx: the store emits the bounded toast; keep the full failure text in
     // the persistent inline message (empty result clears any stale text).
     setFormMsg(formatServerErrorForm(err))
+    return
+  }
+  if (err.kind === 'timeout') {
+    // The createTask call timed out client-side; the engine may still create
+    // it, so keep inputs untouched and tell the user to check the list first.
+    setFormMsg('请求超时：任务可能已创建，请先查看任务列表。', 'error')
     return
   }
   if (err.kind === 'offline') {
@@ -438,6 +446,9 @@ async function openSidePanel() {
 function boot() {
   collectDom()
   if (dom.submitForm) dom.submitForm.addEventListener('submit', onSubmit)
+  for (const input of [dom.urlInput, dom.destInput]) {
+    if (input) input.addEventListener('input', () => setFormMsg(''))
+  }
   if (dom.advToggle) {
     dom.advToggle.addEventListener('click', () => {
       const hidden = dom.advPanel.classList.toggle('hidden')

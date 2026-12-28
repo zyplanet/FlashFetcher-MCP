@@ -538,7 +538,8 @@ async function act(promise) {
     ) {
       showToast('操作失败：' + formatErrorBrief(err, 'unknown'), 'error')
     }
-    // 404 / 5xx / 401 / offline toasts and state transitions are emitted by the store
+    // 404 / 5xx / 401 / offline toasts and state transitions are emitted by the
+    // store; timeout on pause/resume/cancel is also toasted there (操作超时).
   }
   return res
 }

@@ -1,5 +1,7 @@
 // Hand-written declarations for TS-side tests importing lib/api.js.
 export const DEFAULT_PORT: number
+export const DEFAULT_TIMEOUT_MS: number
+export const CREATE_TASK_TIMEOUT_MS: number
 export const ALL_STATUSES: readonly string[]
 export const TERMINAL_STATUSES: readonly string[]
 export const CHANNELS: Record<string, string>
