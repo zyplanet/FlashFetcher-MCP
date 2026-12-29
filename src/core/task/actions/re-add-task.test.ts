@@ -484,6 +484,25 @@ describe('reAddTask (HTTP path)', () => {
       })
     }
   )
+  it('preserves sha256Expected when a failed HTTP task is re-added from scratch', async () => {
+    const expected = 'a'.repeat(64)
+    const task = makeHttpTask({ sha256Expected: expected })
+    task.instances[0].payload.directReplay = {
+      version: 1,
+      requestModifiers: [],
+      replayability: 'uri-only',
+      engineContextVersion: 1,
+    }
+    const deps = makeDeps(task)
+    deps.adapter.supportsDirectTaskRetry = vi.fn().mockResolvedValue(false)
+    deps.adapter.createDownload = vi.fn(
+      async ({ gid }: { gid?: string }) => gid ?? ''
+    )
+    await reAddTask(task.id, deps)
+    const request = vi.mocked(deps.adapter.createDownload).mock.calls[0][0]
+    expect(request.sha256Expected).toBe(expected)
+  })
+
   it('continues an authenticated download under its original public and engine identities', async () => {
     const task = makeHttpTask({ downloadedBytes: 524288, totalBytes: 4194304 })
     task.instances[0].payload.directReplay = {

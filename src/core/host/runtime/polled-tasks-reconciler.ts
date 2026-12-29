@@ -42,6 +42,11 @@ export interface PolledTasksReconcilerDeps {
   observeCompletedCleanup?: (task: DownloadTask) => Promise<boolean>
   /** Best-effort cleanup of a failed direct task's `.motrix*`. */
   cleanupFailedOutput?: (task: DownloadTask) => Promise<void>
+  /**
+   * Best-effort eviction of a failed direct HTTP task's engine row (E2c:
+   * checksum mismatches drop their retained continuation).
+   */
+  removeFailedEngineRow?: (gid: string) => Promise<void>
   runTaskMutation: <T>(
     taskIds: readonly string[],
     operation: () => Promise<T>
@@ -83,6 +88,7 @@ export function createPolledTasksHandler(
     shouldSkipRawTask,
     observeCompletedCleanup,
     cleanupFailedOutput,
+    removeFailedEngineRow,
     runTaskMutation,
     createParent,
     recordAuthoritativeReconnectAnchors,
@@ -146,6 +152,9 @@ export function createPolledTasksHandler(
               occurrenceDispatcher,
               publish: (task) => taskManager.set(task.id, task),
               ...(cleanupFailedOutput ? { cleanupFailedOutput } : {}),
+              ...(removeFailedEngineRow
+                ? { removeDownloadResult: removeFailedEngineRow }
+                : {}),
               runTaskMutation,
               log,
             }

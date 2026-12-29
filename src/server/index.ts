@@ -1100,6 +1100,7 @@ async function main() {
       if (hasRetainedHttpRequestContext(task))
         failedPartialRetention?.schedule()
     },
+    removeFailedEngineRow: (gid) => adapter.removeDownloadResult(gid),
     runTaskMutation: (taskIds, operation) =>
       taskInspectorActivityRuntime.runTaskMutation(taskIds, operation),
     createParent,

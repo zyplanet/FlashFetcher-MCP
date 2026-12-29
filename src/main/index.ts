@@ -923,6 +923,7 @@ function createMainPolledTasksHandler() {
       if (hasRetainedHttpRequestContext(task))
         failedPartialRetentionSweep?.schedule()
     },
+    removeFailedEngineRow: (gid) => aria2Adapter.removeDownloadResult(gid),
     runTaskMutation: (taskIds, operation) =>
       taskInspectorActivityRuntime
         ? taskInspectorActivityRuntime.runTaskMutation(taskIds, operation)

@@ -1,3 +1,4 @@
+import { DownloadErrorCode } from '@shared/errors'
 import { TaskType } from '@shared/types/task'
 import { makeRetainedHttpTask } from '@test-utils/direct-retry'
 import { makeDownloadTask } from '@test-utils/task'
@@ -81,5 +82,31 @@ describe('cleanupFailedDirectOutput', () => {
       '/downloads/failed-http.motrix',
       TaskType.Http
     )
+  })
+})
+
+describe('cleanupFailedDirectOutput checksum mismatch (E2c)', () => {
+  it('deletes the partial of a checksum failure even though a context flag is present', async () => {
+    const cleanup = { cleanup: vi.fn(async () => {}) }
+    const task = makeRetainedHttpTask({
+      errorCode: DownloadErrorCode.ChecksumMismatch,
+    })
+
+    await cleanupFailedDirectOutput(task, cleanup)
+
+    expect(cleanup.cleanup).toHaveBeenCalledExactlyOnceWith(
+      task.diskPath,
+      TaskType.Http
+    )
+  })
+
+  it('is not a retention candidate once the error code says checksum mismatch', async () => {
+    const { hasRetainedHttpRequestContext } = await import(
+      '@shared/types/task-actions'
+    )
+    const task = makeRetainedHttpTask({
+      errorCode: DownloadErrorCode.ChecksumMismatch,
+    })
+    expect(hasRetainedHttpRequestContext(task)).toBe(false)
   })
 })

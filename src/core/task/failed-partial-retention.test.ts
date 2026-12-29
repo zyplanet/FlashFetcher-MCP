@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { TaskManager } from '@core/task/task-manager'
+import { DownloadErrorCode } from '@shared/errors'
 import { type DownloadTask, TaskStatus, TaskType } from '@shared/types/task'
 import { makeRetainedHttpTask } from '@test-utils/direct-retry'
 import { makeDownloadTask } from '@test-utils/task'
@@ -210,6 +211,24 @@ describe('sweepFailedPartialRetention', () => {
         .engineContextVersion
     ).toBe(1)
     expect(deps.publishTaskUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('never treats a checksum-mismatch failure as a retention candidate (E2c)', async () => {
+    const now = 100 * DAY
+    const taskManager = new TaskManager()
+    const checksumFailed = await retainedTask('checksum', 16, now - 1 * DAY)
+    checksumFailed.errorCode = DownloadErrorCode.ChecksumMismatch
+    taskManager.set(checksumFailed.id, checksumFailed)
+    const deps = makeDeps(taskManager)
+
+    const summary = await sweepFailedPartialRetention({
+      ...deps,
+      now: () => now,
+    })
+
+    expect(summary.scanned).toBe(0)
+    expect(summary.dropped).toEqual([])
+    expect(deps.fileCleanup.cleanup).not.toHaveBeenCalled()
   })
 
   it('never touches paused, active, or non-retained error tasks', async () => {
