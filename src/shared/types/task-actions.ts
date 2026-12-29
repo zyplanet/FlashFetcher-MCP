@@ -1,3 +1,4 @@
+import { DownloadErrorCode } from '@shared/errors'
 import {
   isUriOnlyDirectReplay,
   parseDirectReplayRecipe,
@@ -311,6 +312,14 @@ export function hasRetainedHttpRequestContext(t: DownloadTask): boolean {
     t.type !== TaskType.Http ||
     t.transitionPhase !== TransitionPhase.Idle ||
     !t.engineTaskId
+  )
+    return false
+  // E2c: a checksum mismatch proves the bytes on disk are wrong, so the task
+  // must never be treated as a resumable (retained) failure — its partial is
+  // cleaned up like any other non-retained failure.
+  if (
+    t.status === TaskStatus.Error &&
+    t.errorCode === DownloadErrorCode.ChecksumMismatch
   )
     return false
   const primary = t.instances.find(

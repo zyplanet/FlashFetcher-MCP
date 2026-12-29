@@ -326,6 +326,9 @@ async function buildDirectReAddParams(
       : {}),
     saveDir: plan.saveDir,
     filename: plan.filename,
+    // A retried task keeps its expected digest: dropping it would let a
+    // checksum-failed download "complete" unverified (E2c retry path).
+    ...(task.sha256Expected ? { sha256Expected: task.sha256Expected } : {}),
     connections: recipe.connections,
     ...(plan.kind !== 'checkpoint' || metadataProfile === null
       ? {}

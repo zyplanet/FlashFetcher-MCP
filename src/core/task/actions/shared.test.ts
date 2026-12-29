@@ -3,6 +3,7 @@ import { Events } from '@shared/protocol/events'
 import type { DownloadTask } from '@shared/types/task'
 import { TaskStatus, TaskType, TransitionPhase } from '@shared/types/task'
 import { terminalOccurrenceId } from '@shared/types/task-occurrence'
+import { makeRetainedHttpTask } from '@test-utils/direct-retry'
 import { makeDownloadTask } from '@test-utils/task'
 import { directTaskUpdatePublication } from '@test-utils/task-update'
 import { describe, expect, it, vi } from 'vitest'
@@ -941,6 +942,57 @@ describe('commitPolledTerminalTransition failed-output byte reset (E2b)', () => 
       errorMessage: 'Got EOF from the server.',
     })
     expect(persistTaskWithOccurrence.mock.calls[1][0]).toBe(cleared)
+  })
+
+  it('drops the retained continuation and zeroes bytes for a checksum mismatch (E2c)', async () => {
+    const persistTaskWithOccurrence = vi.fn(
+      async (_task: DownloadTask, _occurrence: unknown) => undefined
+    )
+    const publish = vi.fn((_task: DownloadTask) => {})
+    const cleanupFailedOutput = vi.fn(async (_task: DownloadTask) => {})
+    const removeDownloadResult = vi.fn(async (_gid: string) => {})
+    const task = makeRetainedHttpTask({
+      errorCode: DownloadErrorCode.ChecksumMismatch,
+      finishedAt: 5000,
+    })
+    expect(task.downloadedBytes).toBeGreaterThan(0)
+
+    const outcome = await commitPolledTerminalTransition(
+      TaskStatus.Downloading,
+      task,
+      {
+        persistTaskWithOccurrence,
+        occurrenceDispatcher: { dispatch: vi.fn(async () => undefined) },
+        publish,
+        cleanupFailedOutput,
+        removeDownloadResult,
+        log: { warn: vi.fn() },
+      }
+    )
+
+    expect(outcome).toBe('published')
+    const committed = publish.mock.calls[0][0]
+    expect(committed).toMatchObject({
+      id: task.id,
+      status: TaskStatus.Error,
+      errorCode: DownloadErrorCode.ChecksumMismatch,
+      downloadedBytes: 0,
+      progress: 0,
+      engineTaskId: task.engineTaskId,
+    })
+    expect(
+      (committed.instances[0].payload.directReplay as Record<string, unknown>)
+        .engineContextVersion
+    ).toBeUndefined()
+    expect(cleanupFailedOutput).toHaveBeenCalledExactlyOnceWith(committed)
+    expect(removeDownloadResult).toHaveBeenCalledExactlyOnceWith(
+      task.engineTaskId
+    )
+    expect(persistTaskWithOccurrence).toHaveBeenCalledExactlyOnceWith(
+      committed,
+      expect.anything()
+    )
+    expect(publish).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the bytes of a retained HTTP failure for resume', async () => {

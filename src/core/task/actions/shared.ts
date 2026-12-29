@@ -1,5 +1,5 @@
 import type { DownloadTask } from '@shared/types/task'
-import { TaskStatus } from '@shared/types/task'
+import { TaskKind, TaskStatus, TaskType } from '@shared/types/task'
 import {
   hasRetainedHttpRequestContext,
   isTerminalTaskStatus,
@@ -13,7 +13,11 @@ import { terminalOccurrenceId } from '@shared/types/task-occurrence'
 import type { EngineAdapter } from '../../engine/engine-adapter'
 import type { EventBus } from '../../events/event-bus'
 import type { Logger } from '../../logger'
-import { clearFailedPartialProgress } from '../failed-partial-retention'
+import {
+  clearFailedPartialProgress,
+  dropRetainedHttpRequestContext,
+  isChecksumMismatchFailure,
+} from '../failed-partial-retention'
 import { mergeEngineTask } from '../merge-engine-task'
 import type { OccurrenceDispatcher } from '../occurrences/occurrence-dispatcher'
 import type { TaskManager } from '../task-manager'
@@ -281,6 +285,12 @@ export interface PollTerminalCommitDeps {
    * committed task is Error. A cleanup failure only warns.
    */
   cleanupFailedOutput?: (task: DownloadTask) => Promise<void>
+  /**
+   * Best-effort eviction of a failed direct HTTP task's engine row. Used by
+   * E2c: a checksum mismatch drops the retained continuation, so the engine's
+   * durable retry context must go too (a later resume must download fresh).
+   */
+  removeDownloadResult?: (engineTaskId: string) => Promise<void>
   runTaskMutation?: <T>(
     taskIds: readonly string[],
     operation: () => Promise<T>
@@ -337,24 +347,38 @@ export async function commitPolledTerminalTransition(
   )
   if (!occurrence) return 'not-terminal'
 
+  // E2c: a checksum mismatch invalidates every byte on disk. Drop the engine
+  // continuation + byte mirror before the terminal row is written so the
+  // failure takes the non-retained path (partial deleted, bytes_payload 0, no
+  // retry continuation) instead of being retained as resumable.
+  const checksumMismatch = isChecksumMismatchFailure(task)
+  const committed = checksumMismatch
+    ? dropRetainedHttpRequestContext(task)
+    : task
+  const evictChecksumEngineRow =
+    checksumMismatch &&
+    committed.kind === TaskKind.Direct &&
+    committed.type === TaskType.Http &&
+    committed.engineTaskId !== ''
+
   const commit = async (): Promise<PolledTerminalCommitOutcome> => {
     if (deps.isCurrent && !deps.isCurrent()) return 'stale'
     try {
-      await deps.persistTaskWithOccurrence(task, occurrence)
+      await deps.persistTaskWithOccurrence(committed, occurrence)
     } catch (err) {
       deps.log.warn(
-        { err, taskId: task.id, occurrenceId: occurrence.occurrenceId },
+        { err, taskId: committed.id, occurrenceId: occurrence.occurrenceId },
         'poll terminal commit failed; keeping the previous state until the next poll retries'
       )
       return 'persist-failed'
     }
-    deps.publish(task)
-    if (task.status === TaskStatus.Error && deps.cleanupFailedOutput) {
+    deps.publish(committed)
+    if (committed.status === TaskStatus.Error && deps.cleanupFailedOutput) {
       try {
-        await deps.cleanupFailedOutput(task)
+        await deps.cleanupFailedOutput(committed)
       } catch (err) {
         deps.log.warn(
-          { err, taskId: task.id },
+          { err, taskId: committed.id },
           'failed output cleanup errored; terminal state stays published'
         )
       }
@@ -362,19 +386,29 @@ export async function commitPolledTerminalTransition(
       // mirror must drop its counts too — `bytes_payload > 0` has to mean "a
       // resumable partial is on disk". Retained tasks keep their bytes
       // until the retention sweep drops them (E2).
-      if (!hasRetainedHttpRequestContext(task)) {
-        const cleared = clearFailedPartialProgress(task)
-        if (cleared !== task) {
+      if (!hasRetainedHttpRequestContext(committed)) {
+        const cleared = clearFailedPartialProgress(committed)
+        if (cleared !== committed) {
           try {
             await deps.persistTaskWithOccurrence(cleared, occurrence)
             deps.publish(cleared)
           } catch (err) {
             deps.log.warn(
-              { err, taskId: task.id },
+              { err, taskId: committed.id },
               'failed output byte reset failed to persist'
             )
           }
         }
+      }
+    }
+    if (evictChecksumEngineRow && deps.removeDownloadResult) {
+      try {
+        await deps.removeDownloadResult(committed.engineTaskId)
+      } catch (err) {
+        deps.log.warn(
+          { err, taskId: committed.id, gid: committed.engineTaskId },
+          'checksum-failure engine row eviction failed'
+        )
       }
     }
     await deps.occurrenceDispatcher?.dispatch(occurrence)

@@ -27,7 +27,9 @@ export function failedText(error: string | null | undefined): {
   title: string
   hint: string
 }
-export function hasRetainedPartial(task: Record<string, unknown> | null | undefined): boolean
+export function hasRetainedPartial(
+  task: Record<string, unknown> | null | undefined
+): boolean
 export function retainedNote(
   task: Record<string, unknown> | null | undefined
 ): string | null

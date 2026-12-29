@@ -5,6 +5,7 @@ import type { Logger } from '@core/logger'
 import { updateDirectReplayRetention } from '@core/task/direct-replay-recipe'
 import type { FileCleanupService } from '@core/task/file-cleanup-service'
 import type { TaskManager } from '@core/task/task-manager'
+import { DownloadErrorCode } from '@shared/errors'
 import { parseDirectReplayRecipe } from '@shared/schemas/direct-replay-recipe'
 import {
   type DownloadTask,
@@ -150,6 +151,17 @@ export function planFailedPartialRetention(
 }
 
 /**
+ * E2c: a checksum mismatch means every byte on disk is wrong. Such a failure
+ * is never a retention candidate — no resumable partial, no retry continuation.
+ */
+export function isChecksumMismatchFailure(task: DownloadTask): boolean {
+  return (
+    task.status === TaskStatus.Error &&
+    task.errorCode === DownloadErrorCode.ChecksumMismatch
+  )
+}
+
+/**
  * Mirror invariant (E2/E2b): a failed task whose partial output was deleted —
  * or whose engine continuation was dropped — must stop advertising bytes that
  * no longer exist on disk. The task view's `bytes_payload`/`progress` are a
@@ -186,16 +198,18 @@ export function clearFailedPartialProgress(task: DownloadTask): DownloadTask {
 export function dropRetainedHttpRequestContext(
   task: DownloadTask
 ): DownloadTask {
-  if (!hasRetainedHttpRequestContext(task)) return task
+  let changed = false
   const instances = task.instances.map((instance) => {
     if (instance.phase !== TaskInstancePhase.HttpDownload) return instance
     if (parseDirectReplayRecipe(instance.payload)?.engineContextVersion !== 1)
       return instance
+    changed = true
     return {
       ...instance,
       payload: updateDirectReplayRetention(instance.payload, false),
     }
   })
+  if (!changed) return task
   return clearFailedPartialProgress({ ...task, instances })
 }
 
