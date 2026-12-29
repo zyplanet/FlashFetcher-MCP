@@ -112,6 +112,11 @@ import { CompletedEngineTaskCleanup } from '@core/task/completed-engine-task-cle
 import { handleCreateTask } from '@core/task/create-task-handler'
 import { DirectResourceValidatorService } from '@core/task/direct-resource-validator'
 import {
+  createFailedPartialRetentionScheduler,
+  type FailedPartialRetentionScheduler,
+  failedPartialRetentionLimitsFromEnv,
+} from '@core/task/failed-partial-retention'
+import {
   cleanupFailedDirectOutput,
   FileCleanupServiceImpl,
 } from '@core/task/file-cleanup-service'
@@ -157,6 +162,7 @@ import { getHiddenNotificationKinds } from '@shared/types/notification'
 import type { AppSettings } from '@shared/types/settings'
 import type { DownloadTask } from '@shared/types/task'
 import { TaskStatus, TaskType } from '@shared/types/task'
+import { hasRetainedHttpRequestContext } from '@shared/types/task-actions'
 import type { TaskOccurrence } from '@shared/types/task-occurrence'
 import {
   app,
@@ -515,6 +521,10 @@ const fileCleanupService = new FileCleanupServiceImpl({
   removePathRecursive: (absPath) =>
     removeTaskPath(absPath, settingsManager.getApp().fileDeletionMode),
 })
+// Bounded retention for failed HTTP partials; created once the engine adapter
+// exists (startEngineAndRestore) and swept at startup + after each retained
+// failure.
+let failedPartialRetentionSweep: FailedPartialRetentionScheduler | null = null
 
 // ─── Late-Initialized (assigned in app.on('ready')) ─────
 
@@ -908,8 +918,11 @@ function createMainPolledTasksHandler() {
       Boolean(mediaTmpRoot && raw.dir.startsWith(mediaTmpRoot)),
     observeCompletedCleanup: async (translated) =>
       Boolean(await completedEngineTaskCleanup?.observe(translated)),
-    cleanupFailedOutput: (task) =>
-      cleanupFailedDirectOutput(task, fileCleanupService),
+    cleanupFailedOutput: async (task) => {
+      await cleanupFailedDirectOutput(task, fileCleanupService)
+      if (hasRetainedHttpRequestContext(task))
+        failedPartialRetentionSweep?.schedule()
+    },
     runTaskMutation: (taskIds, operation) =>
       taskInspectorActivityRuntime
         ? taskInspectorActivityRuntime.runTaskMutation(taskIds, operation)
@@ -1299,6 +1312,27 @@ async function startEngineAndRestore(
       { report, restoredTaskCount: taskManager.getAll().length },
       'startup_recovery_done'
     )
+    // Bounded retention for failed HTTP partials: expire by TTL and enforce
+    // the count/byte budget before the first snapshot goes out.
+    failedPartialRetentionSweep ??= createFailedPartialRetentionScheduler({
+      taskManager,
+      adapter: aria2Adapter,
+      fileCleanup: fileCleanupService,
+      persistTask,
+      publishTaskUpdate,
+      limits: failedPartialRetentionLimitsFromEnv(),
+      runTaskMutation: (taskIds, operation) =>
+        taskInspectorActivityRuntime
+          ? taskInspectorActivityRuntime.runTaskMutation(taskIds, operation)
+          : operation(),
+      log,
+    })
+    try {
+      await failedPartialRetentionSweep.run()
+      failedPartialRetentionSweep.start()
+    } catch (err) {
+      log.warn({ err }, 'failed partial retention startup sweep failed')
+    }
     if (report.warnings.length > 0 || report.errors.length > 0) {
       eventBus.emit(Events.ToastShow, {
         key: 'task.recovery.toast',
