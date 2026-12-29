@@ -457,7 +457,8 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'resume_download',
-    description: 'Resume a paused task.',
+    description:
+      'Resume a paused task, or retry a failed HTTP task from its retained partial download. Fails with TASK_NOT_RETRYABLE when a failed task has nothing to retry from.',
     inputSchema: {
       type: 'object',
       properties: { task_id: { type: 'string' } },

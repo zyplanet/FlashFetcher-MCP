@@ -161,7 +161,7 @@ FlashFetcher 组：调用 MCP `download` 工具，传同一个 URL、`proxy: "ht
 | `get_download` | `task_id` | 任务视图 |
 | `list_downloads` | `status`（8 个状态的逗号子集）、`limit`（1–200，默认 `20`） | `{ tasks, total }`，最新在前 |
 | `pause_download` | `task_id` | `{ ok: true, task_id }` |
-| `resume_download` | `task_id` | `{ ok: true, task_id }` |
+| `resume_download` | `task_id` | `{ ok: true, task_id }`；恢复 `paused` 任务，或重试 `failed` 的 HTTP 任务并从保留的断点续传（无可续传内容时返回 `server_error`，message 含 `TASK_NOT_RETRYABLE`） |
 | `cancel_download` | `task_id` | `{ ok: true, task_id }` |
 | `engine_status` | 无 | `/healthz` 的 `{ ok, status, engine, epoch }` |
 
@@ -172,6 +172,8 @@ FlashFetcher 组：调用 MCP `download` 工具，传同一个 URL、`proxy: "ht
 - `wait: true` 受 `timeout_s` 约束；超时返回当前任务视图，用 `get_download` 继续等，不要重复提交。
 - `save_dir` 必须是绝对路径且在服务端允许的根目录内；省略则用服务端默认保存目录。
 - 目标目录已有同名文件时不覆盖、不改名：任务以 `failed` 结束，消息含 `dest exists:`。
+- `resume_download` 对 `failed` 的 HTTP 任务会重试：引擎保留续传上下文时从已下载字节续传，否则重新提交；无法重试时返回 `server_error`，message 含 `TASK_NOT_RETRYABLE`。
+- 保留续传上下文的失败 HTTP 任务会保留 `<name>.motrix` 部分文件（供重试续传），显式删除任务文件时清理。
 - 出错时 `isError: true`，内容为 `{"error": <code>, "message": …}`；`<code>` ∈ `server_unreachable`、`unauthorized`、`not_found`、`invalid_arguments`、`server_error`。
 
 ## 配置

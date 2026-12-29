@@ -31,13 +31,25 @@ a log line or an error message.
 | `get_download` | `task_id` (required) | a task view |
 | `list_downloads` | `status` (comma-separated subset of the 8 states), `limit` (1–200, default `20`) | `{ tasks, total }`, newest first |
 | `pause_download` | `task_id` (required) | `{ ok: true, task_id }` |
-| `resume_download` | `task_id` (required) | `{ ok: true, task_id }` |
+| `resume_download` | `task_id` (required) | `{ ok: true, task_id }`; resumes a `paused` task or retries a `failed` HTTP task from its retained partial (fails with `server_error` whose message carries `TASK_NOT_RETRYABLE` when there is nothing to retry from) |
 | `cancel_download` | `task_id` (required) | `{ ok: true, task_id }` |
 | `engine_status` | — | `{ ok, status, engine, epoch }` from `/healthz`, or `{ ok: false, status: "unreachable" }` |
 
 Successful results are JSON text content. Errors set `isError: true` with
 `{"error": <code>, "message": …}` where `<code>` is one of `server_unreachable`,
 `unauthorized`, `not_found`, `invalid_arguments`, `server_error`.
+
+Notes for callers:
+
+- `resume_download` on a `failed` HTTP task retries it: the engine continues
+  from the bytes it already downloaded when it still retains the HTTP
+  continuation context, otherwise it re-adds the task. A failed task that
+  cannot be retried (no retained context) returns `server_error` whose message
+  contains `TASK_NOT_RETRYABLE`. `paused` tasks keep their normal unpause
+  semantics.
+- A failed HTTP task with retained continuation context keeps its
+  `<name>.motrix` partial on disk instead of deleting it, so a retry does not
+  restart from zero. Explicit task removal with files is what deletes it.
 
 ## Task view
 

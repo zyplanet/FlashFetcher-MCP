@@ -161,7 +161,7 @@ FlashFetcher arm: call the MCP `download` tool with the same URL, `proxy: "http:
 | `get_download` | `task_id` | task view |
 | `list_downloads` | `status` (comma-separated subset of the 8 states), `limit` (1–200, default `20`) | `{ tasks, total }`, newest first |
 | `pause_download` | `task_id` | `{ ok: true, task_id }` |
-| `resume_download` | `task_id` | `{ ok: true, task_id }` |
+| `resume_download` | `task_id` | `{ ok: true, task_id }`; resumes a `paused` task, or retries a `failed` HTTP task from its retained partial (`server_error` message contains `TASK_NOT_RETRYABLE` when there is nothing to retry from) |
 | `cancel_download` | `task_id` | `{ ok: true, task_id }` |
 | `engine_status` | none | `{ ok, status, engine, epoch }` from `/healthz` |
 
@@ -172,6 +172,8 @@ The 18 fields of the task view (status values, the 12 error codes, exit codes, `
 - `wait: true` is bounded by `timeout_s`; on timeout the tool returns the current task view. Call `get_download` to keep waiting instead of resubmitting.
 - `save_dir` must be absolute and inside the server's allowed roots; omit it to use the server default.
 - A same-name file in the target directory is not overwritten or renamed: the task ends `failed` with `dest exists:`.
+- `resume_download` on a `failed` HTTP task retries it: the engine continues from downloaded bytes when it retains the continuation context, otherwise it re-adds the task; a task with nothing to retry from returns `server_error` whose message contains `TASK_NOT_RETRYABLE`.
+- A failed HTTP task with retained continuation context keeps its `<name>.motrix` partial on disk for that retry; explicit task removal with files deletes it.
 - Errors set `isError: true` with `{"error": <code>, "message": …}`; `<code>` is one of `server_unreachable`, `unauthorized`, `not_found`, `invalid_arguments`, `server_error`.
 
 ## Configuration
