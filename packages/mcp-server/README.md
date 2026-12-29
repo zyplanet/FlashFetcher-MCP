@@ -54,8 +54,8 @@ Notes for callers:
   `<name>.motrix` partial on disk instead of deleting it, so a retry does not
   restart from zero. Explicit task removal with files is what deletes it.
   Retention is bounded: partials expire 7 days after the failure, and the
-  oldest are dropped to stay within 20 files / 2 GiB total (the most recent
-  failure is always kept). The engine sweeps at startup, hourly, and after each
+  oldest are dropped to stay within 20 files / 2 GiB total (the single most recent
+  failure is never dropped by the budget). The engine sweeps at startup, hourly, and after each
   retained failure; a dropped task stays in history and its next resume
   returns `TASK_NOT_RETRYABLE`. Deployment overrides (unset = defaults):
   `FLASHFETCHER_FAILED_PARTIAL_TTL_HOURS` (168),
