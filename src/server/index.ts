@@ -95,6 +95,11 @@ import { CompletedEngineTaskCleanup } from '@core/task/completed-engine-task-cle
 import { handleCreateTask } from '@core/task/create-task-handler'
 import { DirectResourceValidatorService } from '@core/task/direct-resource-validator'
 import {
+  createFailedPartialRetentionScheduler,
+  type FailedPartialRetentionScheduler,
+  failedPartialRetentionLimitsFromEnv,
+} from '@core/task/failed-partial-retention'
+import {
   cleanupFailedDirectOutput,
   FileCleanupServiceImpl,
 } from '@core/task/file-cleanup-service'
@@ -128,6 +133,7 @@ import { EngineState } from '@shared/types/engine'
 import { getHiddenNotificationKinds } from '@shared/types/notification'
 import type { AppSettings } from '@shared/types/settings'
 import { type DownloadTask, TaskKind } from '@shared/types/task'
+import { hasRetainedHttpRequestContext } from '@shared/types/task-actions'
 import pino from 'pino'
 import packageJson from '../../package.json' with { type: 'json' }
 import { ServerUpdateService } from './app-update-service'
@@ -1061,6 +1067,9 @@ async function main() {
   })
 
   // ─── Polling ──────────────────────────────────────────────────
+  // Created after fileCleanupService (below) is available; the failure hook
+  // only reads it later, once polling starts.
+  let failedPartialRetention: FailedPartialRetentionScheduler | null = null
   const handlePolledTasks = createPolledTasksHandler({
     supervisor,
     rpcClient,
@@ -1084,8 +1093,13 @@ async function main() {
       shouldSkipForPendingMagnetMetadata(raw, magnetTracker),
     observeCompletedCleanup: (translated) =>
       completedEngineTaskCleanup.observe(translated),
-    cleanupFailedOutput: (task) =>
-      cleanupFailedDirectOutput(task, fileCleanupService),
+    cleanupFailedOutput: async (task) => {
+      await cleanupFailedDirectOutput(task, fileCleanupService)
+      // A retained failure keeps its partial on disk; re-run the bounded
+      // retention policy so repeated failures cannot grow without limit.
+      if (hasRetainedHttpRequestContext(task))
+        failedPartialRetention?.schedule()
+    },
     runTaskMutation: (taskIds, operation) =>
       taskInspectorActivityRuntime.runTaskMutation(taskIds, operation),
     createParent,
@@ -1138,6 +1152,17 @@ async function main() {
       if (nasFileRemover) await nasFileRemover.remove(absPath)
       else await fs.rm(absPath, { recursive: true, force: true })
     },
+  })
+  failedPartialRetention = createFailedPartialRetentionScheduler({
+    taskManager,
+    adapter,
+    fileCleanup: fileCleanupService,
+    persistTask,
+    publishTaskUpdate,
+    limits: failedPartialRetentionLimitsFromEnv(),
+    runTaskMutation: (taskIds, operation) =>
+      taskInspectorActivityRuntime.runTaskMutation(taskIds, operation),
+    log,
   })
   const fileCleanupForTask = nasFileRemover
     ? (task: DownloadTask) =>
@@ -1899,6 +1924,14 @@ async function main() {
       )
       if (!shellAsyncWork.isAccepting()) return
       log.info({ report }, 'startup_recovery_done')
+      // Bounded retention for failed HTTP partials: expire by TTL and enforce
+      // the count/byte budget before the first snapshot goes out.
+      try {
+        await failedPartialRetention?.run()
+        failedPartialRetention?.start()
+      } catch (err) {
+        log.warn({ err }, 'failed partial retention startup sweep failed')
+      }
       // Publish the authoritative post-recovery snapshot (mirrors the
       // desktop shell). Recovery rewrites stopped-state rows that polling
       // never observes, and the poll tick is delta-gated — without this
