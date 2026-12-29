@@ -15,6 +15,7 @@ export const MAX_TOAST_TEXT_LENGTH: number
 export const SERVER_ERROR_TOAST_FALLBACK: string
 export const VALIDATION_ERROR_PREFIX: string
 export const REJECTED_ERROR_PREFIX: string
+export const MACHINE_CODE_PATTERN: RegExp
 
 export interface ApiIssue {
   path: string

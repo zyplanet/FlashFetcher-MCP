@@ -41,7 +41,14 @@ the engine answers `401`.
 - `lib/store.js` — local task table (18-key view), epoch/cursor cache, 80 ms
   task-event coalescing, 2 s progress polling, 1 s detail polling, 60 s safety
   reconcile.
-- `lib/ui.js` — status copy (`STATE_META`) and the 12 `ERROR_COPY` entries.
+- `lib/ui.js` — status copy (`STATE_META`), the 12 `ERROR_COPY` entries,
+  `COMMAND_ERROR_COPY` (keyed by engine command error code, e.g.
+  `TASK_NOT_RETRYABLE`) and `hasRetainedPartial(task)` (`failed` +
+  `bytes_payload > 0`; drives the retry button and the static partial bar).
+- Engine command errors (`/rpc/command/*` 500 bodies) are
+  `{"error": <sentence>, "code": <AppError.code>, "issues"?: [...]}`; `lib/api.js`
+  puts the machine enum in `ApiError.code` and the sentence in
+  `ApiError.detail`/`message`.
 
 Behaviour notes:
 

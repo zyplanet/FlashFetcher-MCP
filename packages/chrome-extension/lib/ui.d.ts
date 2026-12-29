@@ -11,6 +11,7 @@ export const STATE_META: Record<
   }
 >
 export const ERROR_COPY: Record<string, { title: string; hint: string }>
+export const COMMAND_ERROR_COPY: Record<string, string>
 export const DONE_BADGES: Record<string, unknown>
 export const FILTERS: Record<string, string | null>
 export const FILTER_KEYS: readonly string[]
@@ -26,6 +27,13 @@ export function failedText(error: string | null | undefined): {
   title: string
   hint: string
 }
+export function hasRetainedPartial(task: Record<string, unknown> | null | undefined): boolean
+export function retainedNote(
+  task: Record<string, unknown> | null | undefined
+): string | null
+export function commandErrorToast(
+  err: unknown
+): { text: string; tone: string; title: string } | null
 export function formatBytes(n: number | null | undefined): string
 export function formatBytesPair(task: Record<string, unknown>): string
 export function taskTitle(task: Record<string, unknown>): string

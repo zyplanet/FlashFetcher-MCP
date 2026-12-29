@@ -32,6 +32,7 @@ import {
   normalizePort,
 } from './api.js'
 import { isRemoved, toDlTaskView } from './dl-view.js'
+import { commandErrorToast } from './ui.js'
 import { createWsClient } from './ws.js'
 
 export const CONN = Object.freeze({
@@ -1091,6 +1092,10 @@ export class TaskStore {
   }
 
   async _command(id, action) {
+    // Pre-click snapshot decides the resume toast: retrying a failed task
+    // continues from the partial when it had bytes on disk, otherwise the
+    // engine re-adds from scratch.
+    const before = action === 'resume' ? this.tasks.get(id) : null
     try {
       if (action === 'pause') await this.api.pauseTask(id)
       else if (action === 'resume') await this.api.resumeTask(id)
@@ -1107,10 +1112,59 @@ export class TaskStore {
         this._persistCache()
         this.emit()
       }
+      if (before && before.status === 'failed') {
+        const retained =
+          typeof before.bytes_payload === 'number' && before.bytes_payload > 0
+        if (retained) {
+          const total =
+            typeof before.bytes_total === 'number' && before.bytes_total > 0
+              ? before.bytes_total
+              : null
+          const pct =
+            total === null
+              ? null
+              : Math.max(
+                  0,
+                  Math.min(
+                    100,
+                    Math.round((before.bytes_payload / total) * 100)
+                  )
+                )
+          this.emitToast(
+            pct === null
+              ? '已从断点继续下载'
+              : '已从断点继续下载（' + pct + '%）',
+            'info'
+          )
+        } else {
+          this.emitToast('未找到可续传的进度，已重新开始下载', 'info')
+        }
+      }
       this._scheduleListPoll(0)
       this._scheduleDetailPoll(0)
       return { ok: true, task: t }
     } catch (err) {
+      // Command error codes (AppError.code, E3) are mapped before the generic
+      // server branch so TASK_NOT_RETRYABLE gets one dedicated toast and the
+      // row is refreshed (bytes_payload 0 → the retry button disappears).
+      const commandToast = commandErrorToast(err)
+      if (commandToast) {
+        this.emitToast(commandToast.text, 'error', commandToast.title)
+        try {
+          const snap = await this.api.getTask(id)
+          const t = toView(snap)
+          if (t) {
+            this._upsert(t, 'keep')
+            this._persistCache()
+            this.emit()
+          }
+        } catch (_) {
+          /* row refresh is best-effort; the next poll reconciles */
+        }
+        this._scheduleListPoll(0)
+        this._scheduleDetailPoll(0)
+        return { ok: false, error: describeError(err) }
+      }
       if (err && err.kind === 'not_found') {
         this._removeTask(id)
         if (this.detailId === id) this.detailId = null

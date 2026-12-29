@@ -16,6 +16,7 @@ import {
   formatBytesPair,
   formatTime,
   h,
+  hasRetainedPartial,
   progressBar,
   progressOf,
   stateMeta,
@@ -232,6 +233,17 @@ function renderRow(task, selected) {
       iconBtn('▶', '继续', () => act(store.resumeTask(task.task_id)))
     )
   }
+  // failed rows allow retry only while a resumable partial is on disk
+  // (bytes_payload > 0); otherwise the button is not rendered at all.
+  if (meta.actions.indexOf('retry') !== -1 && hasRetainedPartial(task)) {
+    actions.appendChild(
+      iconBtn(
+        '▶',
+        '从已下载的 ' + formatBytes(task.bytes_payload) + ' 继续',
+        () => act(store.resumeTask(task.task_id))
+      )
+    )
+  }
   if (meta.actions.indexOf('cancel') !== -1) {
     actions.appendChild(
       iconBtn('✕', '取消任务', () => act(store.cancelTask(task.task_id)))
@@ -263,6 +275,22 @@ function renderRow(task, selected) {
     metaRow.appendChild(progressBar(prog, meta.token))
     if (prog.text)
       metaRow.appendChild(h('span', { class: 'mono', text: prog.text }))
+    metaRow.appendChild(
+      h('span', { class: 'mono', text: formatBytesPair(task) })
+    )
+  }
+  // failed + retained partial: static error-tone bar (no slide animation),
+  // pct omitted when the total size is unknown.
+  if (meta.bar === 'partial' && hasRetainedPartial(task)) {
+    const barProg = {
+      indeterminate: false,
+      pct: typeof prog.pct === 'number' ? prog.pct : 0,
+    }
+    metaRow.appendChild(progressBar(barProg, meta.token))
+    if (typeof prog.pct === 'number')
+      metaRow.appendChild(
+        h('span', { class: 'mono', text: prog.text || prog.pct + '%' })
+      )
     metaRow.appendChild(
       h('span', { class: 'mono', text: formatBytesPair(task) })
     )

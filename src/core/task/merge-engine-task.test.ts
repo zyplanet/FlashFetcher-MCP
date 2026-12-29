@@ -12,6 +12,7 @@ import { makeRetainedHttpTask } from '@test-utils/direct-retry'
 import { makeLegacyHttpTask } from '@test-utils/legacy-http-activation'
 import { makeDownloadTask } from '@test-utils/task'
 import { describe, expect, it } from 'vitest'
+import { dropRetainedHttpRequestContext } from './failed-partial-retention'
 import { hasEngineTaskDelta, mergeEngineTask } from './merge-engine-task'
 
 it('keeps retained HTTP errors visible when the engine restores them paused', () => {
@@ -458,4 +459,42 @@ it('does not overwrite already-resolved BT names during polling', () => {
   const merged = mergeEngineTask(existing, incoming, 30_000)
   expect(merged.name).toBe('custom-name.iso')
   expect(merged.finalPath).toBe('/downloads/custom-name.iso')
+})
+
+describe('mergeEngineTask after a failed partial was removed (E2/E2b)', () => {
+  it('keeps zeroed bytes when a late snapshot for the same gid reports old bytes', () => {
+    const original = makeRetainedHttpTask({ finishedAt: 1000 })
+    const cleared = dropRetainedHttpRequestContext(original)
+    expect(cleared.downloadedBytes).toBe(0)
+    expect(cleared.progress).toBe(0)
+
+    const incoming = {
+      ...original,
+      downloadedBytes: original.downloadedBytes,
+      progress: original.progress,
+    }
+    const merged = mergeEngineTask(cleared, incoming, 2000)
+
+    expect(merged.downloadedBytes).toBe(0)
+    expect(merged.progress).toBe(0)
+  })
+
+  it('still merges a non-retained failed snapshot that gains bytes for a fresh gid', () => {
+    const existing = makeDownloadTask({
+      id: 't-1',
+      engineTaskId: 'gid-old',
+      status: TaskStatus.Error,
+      downloadedBytes: 0,
+      totalBytes: 1000,
+      progress: 0,
+    })
+    const incoming = {
+      ...existing,
+      engineTaskId: 'gid-new',
+      downloadedBytes: 500,
+      progress: 0.5,
+    }
+    const merged = mergeEngineTask(existing, incoming, 2000)
+    expect(merged.downloadedBytes).toBe(500)
+  })
 })

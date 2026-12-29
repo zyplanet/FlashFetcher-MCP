@@ -102,6 +102,10 @@ describe('dropRetainedHttpRequestContext', () => {
     const task = makeRetainedHttpTask()
     const next = dropRetainedHttpRequestContext(task)
     expect(next).not.toBe(task)
+    expect(next.downloadedBytes).toBe(0)
+    expect(next.progress).toBe(0)
+    expect(next.instances[0].downloadedBytes).toBe(0)
+    expect(next.instances[0].progress).toBe(0)
     const recipe = next.instances[0].payload.directReplay as Record<
       string,
       unknown
@@ -192,6 +196,8 @@ describe('sweepFailedPartialRetention', () => {
     expect(deps.persistTask).toHaveBeenCalledTimes(1)
     const dropped = taskManager.getById('expired')
     expect(dropped?.status).toBe(TaskStatus.Error)
+    expect(dropped?.downloadedBytes).toBe(0)
+    expect(dropped?.progress).toBe(0)
     expect(
       (dropped?.instances[0].payload.directReplay as Record<string, unknown>)
         ?.engineContextVersion

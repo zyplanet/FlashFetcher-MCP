@@ -31,13 +31,16 @@ a log line or an error message.
 | `get_download` | `task_id` (required) | a task view |
 | `list_downloads` | `status` (comma-separated subset of the 8 states), `limit` (1–200, default `20`) | `{ tasks, total }`, newest first |
 | `pause_download` | `task_id` (required) | `{ ok: true, task_id }` |
-| `resume_download` | `task_id` (required) | `{ ok: true, task_id }`; resumes a `paused` task or retries a `failed` HTTP task from its retained partial (fails with `server_error` whose message carries `TASK_NOT_RETRYABLE` when there is nothing to retry from) |
+| `resume_download` | `task_id` (required) | `{ ok: true, task_id }`; resumes a `paused` task or retries a `failed` HTTP task from its retained partial (fails with `server_error` whose message starts with `TASK_NOT_RETRYABLE:` when there is nothing to retry from) |
 | `cancel_download` | `task_id` (required) | `{ ok: true, task_id }` |
 | `engine_status` | — | `{ ok, status, engine, epoch }` from `/healthz`, or `{ ok: false, status: "unreachable" }` |
 
 Successful results are JSON text content. Errors set `isError: true` with
 `{"error": <code>, "message": …}` where `<code>` is one of `server_unreachable`,
-`unauthorized`, `not_found`, `invalid_arguments`, `server_error`.
+`unauthorized`, `not_found`, `invalid_arguments`, `server_error`. Engine command
+errors (`/rpc/command/*`) carry a machine enum in their HTTP body's `code`
+field (e.g. `TASK_NOT_RETRYABLE`); the MCP server folds it into the message
+prefix above instead of extending the 5-value enum.
 
 Notes for callers:
 
@@ -45,7 +48,7 @@ Notes for callers:
   from the bytes it already downloaded when it still retains the HTTP
   continuation context, otherwise it re-adds the task. A failed task that
   cannot be retried (no retained context) returns `server_error` whose message
-  contains `TASK_NOT_RETRYABLE`. `paused` tasks keep their normal unpause
+  starts with `TASK_NOT_RETRYABLE:`. `paused` tasks keep their normal unpause
   semantics.
 - A failed HTTP task with retained continuation context keeps its
   `<name>.motrix` partial on disk instead of deleting it, so a retry does not

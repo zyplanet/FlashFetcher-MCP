@@ -896,3 +896,69 @@ describe('commitTaskUpdate publisher routing', () => {
     expect(payloads).toHaveLength(1)
   })
 })
+
+describe('commitPolledTerminalTransition failed-output byte reset (E2b)', () => {
+  it('zeroes downloadedBytes/progress and republishes when a non-retained failed partial is deleted', async () => {
+    const persistTaskWithOccurrence = vi.fn(
+      async (_task: DownloadTask, _occurrence: unknown) => undefined
+    )
+    const publish = vi.fn((_task: DownloadTask) => {})
+    const cleanupFailedOutput = vi.fn(async (_task: DownloadTask) => {})
+    const task = makeDownloadTask({
+      id: 'failed-http',
+      status: TaskStatus.Error,
+      type: TaskType.Http,
+      downloadedBytes: 500,
+      totalBytes: 1000,
+      progress: 0.5,
+      errorCode: DownloadErrorCode.NetworkError,
+      errorMessage: 'Got EOF from the server.',
+      finishedAt: 5000,
+    })
+
+    const outcome = await commitPolledTerminalTransition(
+      TaskStatus.Downloading,
+      task,
+      {
+        persistTaskWithOccurrence,
+        occurrenceDispatcher: { dispatch: vi.fn(async () => undefined) },
+        publish,
+        cleanupFailedOutput,
+        log: { warn: vi.fn() },
+      }
+    )
+
+    expect(outcome).toBe('published')
+    expect(cleanupFailedOutput).toHaveBeenCalledExactlyOnceWith(task)
+    expect(persistTaskWithOccurrence).toHaveBeenCalledTimes(2)
+    const cleared = publish.mock.calls[1][0]
+    expect(cleared).toMatchObject({
+      id: 'failed-http',
+      status: TaskStatus.Error,
+      downloadedBytes: 0,
+      progress: 0,
+      totalBytes: 1000,
+      errorMessage: 'Got EOF from the server.',
+    })
+    expect(persistTaskWithOccurrence.mock.calls[1][0]).toBe(cleared)
+  })
+
+  it('keeps the bytes of a retained HTTP failure for resume', async () => {
+    const { makeRetainedHttpTask } = await import('@test-utils/direct-retry')
+    const persistTaskWithOccurrence = vi.fn(async () => undefined)
+    const publish = vi.fn()
+    const task = makeRetainedHttpTask({ finishedAt: 5000 })
+
+    await commitPolledTerminalTransition(TaskStatus.Downloading, task, {
+      persistTaskWithOccurrence,
+      occurrenceDispatcher: { dispatch: vi.fn(async () => undefined) },
+      publish,
+      cleanupFailedOutput: vi.fn(async () => {}),
+      log: { warn: vi.fn() },
+    })
+
+    expect(persistTaskWithOccurrence).toHaveBeenCalledTimes(1)
+    expect(publish).toHaveBeenCalledExactlyOnceWith(task)
+    expect(task.downloadedBytes).toBe(524288)
+  })
+})

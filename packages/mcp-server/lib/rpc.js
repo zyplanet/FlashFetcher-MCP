@@ -101,10 +101,21 @@ export function createRpc(options) {
           ''
         : ''
     const issueSummary = issues.join('; ')
-    const message =
+    const baseMessage =
       detail && issueSummary
         ? `${detail} (${issueSummary})`
         : detail || issueSummary || `engine responded HTTP ${res.status}`
+    // The engine adds a machine-readable `code` (AppError.code) to command
+    // errors. Keep the 5-value public enum: surface TASK_NOT_RETRYABLE as a
+    // message prefix so callers can match it without parsing English detail.
+    const machineCode =
+      data && typeof data === 'object' && typeof data.code === 'string'
+        ? data.code
+        : null
+    const message =
+      machineCode === 'TASK_NOT_RETRYABLE'
+        ? `TASK_NOT_RETRYABLE: ${baseMessage}`
+        : baseMessage
     if (res.status === 401 || res.status === 403)
       throw new RpcError('unauthorized', message, { status: res.status })
     if (res.status === 404)

@@ -2,9 +2,12 @@
 //
 // Frozen tables:
 //   STATE_META  — exactly the 8 dl states of lib/dl-view.js::DL_STATUSES.
-//                 `paused` carries ['resume','cancel'] (command:resumeTask).
-//                 No `verifying`, no `slow`/`range_ignored`/`verified`
-//                 pseudo-states: those are badges attached to `done`.
+//                 `paused` carries ['resume','cancel'] (command:resumeTask);
+//                 `failed` carries ['retry','copy_error'] with bar 'partial',
+//                 rendered only when hasRetainedPartial(task) is true (retry =
+//                 command:resumeTask, no new command). No `verifying`, no
+//                 `slow`/`range_ignored`/`verified` pseudo-states: those are
+//                 badges attached to `done`.
 //   ERROR_COPY  — exactly the 12 DlErrorCode values (lib/dl-view.js). UI
 //                 switches on the enum only and never parses `detail`.
 //   FILTERS     — filter tab -> derived dl status CSV (client-side predicate).
@@ -72,9 +75,9 @@ export const STATE_META = Object.freeze({
   failed: Object.freeze({
     label: '失败',
     token: 'error',
-    actions: Object.freeze(['copy_error']),
+    actions: Object.freeze(['retry', 'copy_error']),
     spinner: false,
-    bar: 'none',
+    bar: 'partial',
   }),
   canceled: Object.freeze({
     label: '已取消',
@@ -193,6 +196,44 @@ export function failedText(error) {
       return ERROR_COPY.bt_metadata_failed
     default:
       return ERROR_COPY.unknown
+  }
+}
+
+// ---------------------------------------------------------------------------
+// retained-partial predicate (failed rows only)
+//   E1/E2 invariant: bytes_payload > 0 ⇔ a resumable <name>.motrix partial is
+//   on disk. Reads only `status` + `bytes_payload` from the 18-key task view;
+//   no extra fields, never parses detail text.
+// ---------------------------------------------------------------------------
+export function hasRetainedPartial(task) {
+  return (
+    !!task &&
+    task.status === 'failed' &&
+    typeof task.bytes_payload === 'number' &&
+    task.bytes_payload > 0
+  )
+}
+
+export function retainedNote(task) {
+  return hasRetainedPartial(task)
+    ? '已保留 ' + formatBytes(task.bytes_payload)
+    : null
+}
+
+// Closed table keyed by engine command error code (AppError.code). Codes not
+// listed here keep the existing formatServerErrorToast copy.
+export const COMMAND_ERROR_COPY = Object.freeze({
+  TASK_NOT_RETRYABLE:
+    '该任务无法重试：缺少原始链接或临时文件已被清理，请重新提交下载',
+})
+
+export function commandErrorToast(err) {
+  const code = err && typeof err.code === 'string' ? err.code : ''
+  if (!Object.hasOwn(COMMAND_ERROR_COPY, code)) return null
+  return {
+    text: COMMAND_ERROR_COPY[code],
+    tone: 'error',
+    title: err && err.message ? String(err.message) : '',
   }
 }
 
