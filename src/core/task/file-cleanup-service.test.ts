@@ -1,6 +1,11 @@
 import { TaskType } from '@shared/types/task'
+import { makeRetainedHttpTask } from '@test-utils/direct-retry'
+import { makeDownloadTask } from '@test-utils/task'
 import { describe, expect, it, vi } from 'vitest'
-import { FileCleanupServiceImpl } from './file-cleanup-service'
+import {
+  cleanupFailedDirectOutput,
+  FileCleanupServiceImpl,
+} from './file-cleanup-service'
 
 function makeFs() {
   return {
@@ -49,5 +54,32 @@ describe('FileCleanupService.cleanup', () => {
     await svc.cleanup('/d/foo.mp4', TaskType.Http)
 
     expect(fs.removePathRecursive).toHaveBeenCalledWith('/d/foo.mp4')
+  })
+})
+
+describe('cleanupFailedDirectOutput', () => {
+  it('keeps the partial output + control file of a retained HTTP task so retry can continue', async () => {
+    const cleanup = { cleanup: vi.fn(async () => {}) }
+    const task = makeRetainedHttpTask()
+
+    await cleanupFailedDirectOutput(task, cleanup)
+
+    expect(cleanup.cleanup).not.toHaveBeenCalled()
+  })
+
+  it('removes the failed partial when no native HTTP continuation was retained', async () => {
+    const cleanup = { cleanup: vi.fn(async () => {}) }
+    const task = makeDownloadTask({
+      id: 'failed-http',
+      type: TaskType.Http,
+      diskPath: '/downloads/failed-http.motrix',
+    })
+
+    await cleanupFailedDirectOutput(task, cleanup)
+
+    expect(cleanup.cleanup).toHaveBeenCalledExactlyOnceWith(
+      '/downloads/failed-http.motrix',
+      TaskType.Http
+    )
   })
 })

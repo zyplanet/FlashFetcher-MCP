@@ -1,4 +1,5 @@
 import { type DownloadTask, TaskType } from '@shared/types/task'
+import { hasRetainedHttpRequestContext } from '@shared/types/task-actions'
 import { isTempPath } from './paths'
 
 export function isPartialDirectDownload(
@@ -28,11 +29,18 @@ export interface FileCleanupService {
  * partial output — delegates to the existing `cleanup`, which already removes
  * both `<name>.motrix` and `<name>.motrix.aria2`. Never touches the final
  * (renamed) name, so a file that reached finalPath survives.
+ *
+ * A task whose engine HTTP continuation context was retained keeps its partial
+ * output + control file: Retry / resume_download hands it back to the engine
+ * (`aria2.retryHttpDownloadV1`), which continues from those bytes. Deleting
+ * them here would silently restart a multi-hundred-MB transfer from zero.
+ * Explicit removal (with deleteWithFiles) stays the cleanup owner.
  */
 export async function cleanupFailedDirectOutput(
-  task: Pick<DownloadTask, 'diskPath' | 'type'>,
+  task: DownloadTask,
   cleanup: Pick<FileCleanupService, 'cleanup'>
 ): Promise<void> {
+  if (hasRetainedHttpRequestContext(task)) return
   await cleanup.cleanup(task.diskPath, task.type)
 }
 

@@ -28,7 +28,14 @@ import { Commands } from '@shared/protocol/commands'
 import { Events } from '@shared/protocol/events'
 import { Queries } from '@shared/protocol/queries'
 import { proxySettingsSchema } from '@shared/schemas/proxy-settings'
-import { TaskKind, TaskStatus, TaskType } from '@shared/types/task'
+import {
+  TaskInstancePhase,
+  TaskKind,
+  TaskStatus,
+  TaskType,
+  TransitionPhase,
+} from '@shared/types/task'
+import { makeRetainedHttpTask } from '@test-utils/direct-retry'
 import { makeMediaMetaStoreStub } from '@test-utils/media-meta-store'
 import { makeDownloadTask } from '@test-utils/task'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1160,5 +1167,154 @@ describe('BT storage command contract', () => {
     expect(prepareSaveDir).toHaveBeenCalledWith('/forbidden')
     expect(ctx.adapter.forceRemoveTask).not.toHaveBeenCalled()
     expect(ctx.persistBtStorage).not.toHaveBeenCalled()
+  })
+})
+
+describe('server task resume after engine failure', () => {
+  const singularOrPlural = ['singular', 'plural'] as const
+  const resumeByArity = (
+    handlers: ReturnType<typeof buildServerCommandHandlers>,
+    arity: (typeof singularOrPlural)[number],
+    taskId: string
+  ) =>
+    arity === 'singular'
+      ? handlers[Commands.ResumeTask]?.(taskId)
+      : handlers[Commands.ResumeTasks]?.([taskId])
+
+  it.each(singularOrPlural)(
+    'routes %s resume of an errored HTTP task to the engine continuation, never unpause',
+    async (arity) => {
+      const ctx = makeFakeCtx()
+      const task = makeRetainedHttpTask({
+        id: 'failed-http',
+        engineTaskId: 'gid-failed-http',
+      })
+      ctx.taskManager = new TaskManager()
+      ctx.taskManager.set(task.id, task)
+      ctx.adapter = {
+        resumeTask: vi.fn(async () => {}),
+        canRetryDirectTask: vi.fn(async () => true),
+        retryDirectTask: vi.fn(async () => {}),
+      } as unknown as EngineAdapter
+      const handlers = buildServerCommandHandlers({
+        ...ctx,
+        persistTask: vi.fn(async () => {}),
+      } as unknown as ServerCommandContext)
+
+      await resumeByArity(handlers, arity, task.id)
+
+      expect(ctx.adapter.retryDirectTask).toHaveBeenCalledExactlyOnceWith({
+        engineTaskId: task.engineTaskId,
+        uri: task.uris[0],
+        outputPath: task.diskPath,
+      })
+      expect(ctx.adapter.resumeTask).not.toHaveBeenCalled()
+      expect(ctx.taskManager.getById(task.id)?.status).toBe(
+        TaskStatus.Downloading
+      )
+    }
+  )
+
+  it.each(singularOrPlural)(
+    'keeps %s resume of a paused task as a plain unpause',
+    async (arity) => {
+      const ctx = makeFakeCtx()
+      const task = makeDownloadTask({
+        id: 'paused-task',
+        engineTaskId: 'gid-paused',
+        status: TaskStatus.Paused,
+      })
+      ctx.taskManager = new TaskManager()
+      ctx.taskManager.set(task.id, task)
+      ctx.adapter = {
+        resumeTask: vi.fn(async () => {}),
+        canRetryDirectTask: vi.fn(async () => true),
+        retryDirectTask: vi.fn(async () => {}),
+      } as unknown as EngineAdapter
+      const handlers = buildServerCommandHandlers({
+        ...ctx,
+        persistTask: vi.fn(async () => {}),
+      } as unknown as ServerCommandContext)
+
+      await resumeByArity(handlers, arity, task.id)
+
+      expect(ctx.adapter.resumeTask).toHaveBeenCalledExactlyOnceWith(
+        task.engineTaskId
+      )
+      expect(ctx.adapter.retryDirectTask).not.toHaveBeenCalled()
+    }
+  )
+
+  it('rejects an errored task with no retry inputs instead of asking aria2 to unpause it', async () => {
+    const ctx = makeFakeCtx()
+    const task = makeDownloadTask({
+      id: 'errored-no-inputs',
+      engineTaskId: 'gid-errored',
+      kind: TaskKind.Direct,
+      type: TaskType.Http,
+      status: TaskStatus.Error,
+    })
+    ctx.taskManager = new TaskManager()
+    ctx.taskManager.set(task.id, task)
+    ctx.adapter = {
+      resumeTask: vi.fn(async () => {}),
+    } as unknown as EngineAdapter
+    const handlers = buildServerCommandHandlers({
+      ...ctx,
+      persistTask: vi.fn(async () => {}),
+    } as unknown as ServerCommandContext)
+
+    await expect(
+      handlers[Commands.ResumeTask]?.(task.id)
+    ).rejects.toMatchObject({ code: 'TASK_NOT_RETRYABLE' })
+    expect(ctx.adapter.resumeTask).not.toHaveBeenCalled()
+  })
+
+  it('retries an errored magnet metadata resolution instead of unpausing it', async () => {
+    const ctx = makeFakeCtx()
+    const task = makeDownloadTask({
+      id: 'magnet-failed',
+      engineTaskId: 'gid-magnet',
+      kind: TaskKind.Direct,
+      type: TaskType.Magnet,
+      status: TaskStatus.Error,
+      torrentMetaPath: null,
+      instances: [
+        {
+          instanceId: 'magnet-failed:meta',
+          motrixId: 'magnet-failed',
+          gid: 'gid-magnet',
+          phase: TaskInstancePhase.MagnetMetadataResolution,
+          status: TaskStatus.Error,
+          progress: 0,
+          totalBytes: 0,
+          downloadedBytes: 0,
+          uploadedBytes: 0,
+          diskPath: '',
+          transitionPhase: TransitionPhase.Idle,
+          uris: [`magnet:?xt=urn:btih:${'a'.repeat(40)}`],
+          uriHash: null,
+          payload: {},
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ],
+    })
+    ctx.taskManager = new TaskManager()
+    ctx.taskManager.set(task.id, task)
+    ctx.adapter = {
+      resumeTask: vi.fn(async () => {}),
+    } as unknown as EngineAdapter
+    const handlers = buildServerCommandHandlers({
+      ...ctx,
+      persistTask: vi.fn(async () => {}),
+    } as unknown as ServerCommandContext)
+
+    await handlers[Commands.ResumeTask]?.(task.id)
+
+    expect(ctx.magnetTracker.retryMetadata).toHaveBeenCalledExactlyOnceWith(
+      task.id
+    )
+    expect(ctx.adapter.resumeTask).not.toHaveBeenCalled()
   })
 })
