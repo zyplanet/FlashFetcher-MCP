@@ -477,6 +477,9 @@ input::placeholder {
 .progress-fill.tone-success {
   background: var(--success);
 }
+.progress-fill.tone-error {
+  background: var(--error);
+}
 .progress.indeterminate .progress-fill {
   width: 35%;
   animation: slide 1.2s ease-in-out infinite;

@@ -150,26 +150,53 @@ export function planFailedPartialRetention(
 }
 
 /**
+ * Mirror invariant (E2/E2b): a failed task whose partial output was deleted —
+ * or whose engine continuation was dropped — must stop advertising bytes that
+ * no longer exist on disk. The task view's `bytes_payload`/`progress` are a
+ * projection of these fields, so zeroing them here is what makes
+ * `bytes_payload > 0` strictly equivalent to "a resumable partial is on disk".
+ */
+export function clearFailedPartialProgress(task: DownloadTask): DownloadTask {
+  const dirty =
+    task.downloadedBytes !== 0 ||
+    task.progress !== 0 ||
+    task.instances.some(
+      (instance) => instance.downloadedBytes !== 0 || instance.progress !== 0
+    )
+  if (!dirty) return task
+  return {
+    ...task,
+    downloadedBytes: 0,
+    progress: 0,
+    instances: task.instances.map((instance) =>
+      instance.downloadedBytes === 0 && instance.progress === 0
+        ? instance
+        : { ...instance, downloadedBytes: 0, progress: 0 }
+    ),
+  }
+}
+
+/**
  * Forget the engine's durable HTTP continuation for a task: the partial output
  * (and control file) is gone, so the task must not keep advertising a
- * resumable engine context. The public task row stays as failed history; a
- * later resume rebuilds a fresh download or fails with TASK_NOT_RETRYABLE.
+ * resumable engine context or resumable bytes. The public task row stays as
+ * failed history; a later resume rebuilds a fresh download or fails with
+ * TASK_NOT_RETRYABLE.
  */
 export function dropRetainedHttpRequestContext(
   task: DownloadTask
 ): DownloadTask {
-  let changed = false
+  if (!hasRetainedHttpRequestContext(task)) return task
   const instances = task.instances.map((instance) => {
     if (instance.phase !== TaskInstancePhase.HttpDownload) return instance
     if (parseDirectReplayRecipe(instance.payload)?.engineContextVersion !== 1)
       return instance
-    changed = true
     return {
       ...instance,
       payload: updateDirectReplayRetention(instance.payload, false),
     }
   })
-  return changed ? { ...task, instances } : task
+  return clearFailedPartialProgress({ ...task, instances })
 }
 
 export interface FailedPartialSweepDeps {

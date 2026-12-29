@@ -1,6 +1,9 @@
 import type { DownloadTask } from '@shared/types/task'
 import { TaskStatus } from '@shared/types/task'
-import { isTerminalTaskStatus } from '@shared/types/task-actions'
+import {
+  hasRetainedHttpRequestContext,
+  isTerminalTaskStatus,
+} from '@shared/types/task-actions'
 import type {
   OccurrenceCause,
   TaskOccurrence,
@@ -10,6 +13,7 @@ import { terminalOccurrenceId } from '@shared/types/task-occurrence'
 import type { EngineAdapter } from '../../engine/engine-adapter'
 import type { EventBus } from '../../events/event-bus'
 import type { Logger } from '../../logger'
+import { clearFailedPartialProgress } from '../failed-partial-retention'
 import { mergeEngineTask } from '../merge-engine-task'
 import type { OccurrenceDispatcher } from '../occurrences/occurrence-dispatcher'
 import type { TaskManager } from '../task-manager'
@@ -353,6 +357,24 @@ export async function commitPolledTerminalTransition(
           { err, taskId: task.id },
           'failed output cleanup errored; terminal state stays published'
         )
+      }
+      // E2b: the non-retained failed partial was just deleted, so the byte
+      // mirror must drop its counts too — `bytes_payload > 0` has to mean "a
+      // resumable partial is on disk". Retained tasks keep their bytes
+      // until the retention sweep drops them (E2).
+      if (!hasRetainedHttpRequestContext(task)) {
+        const cleared = clearFailedPartialProgress(task)
+        if (cleared !== task) {
+          try {
+            await deps.persistTaskWithOccurrence(cleared, occurrence)
+            deps.publish(cleared)
+          } catch (err) {
+            deps.log.warn(
+              { err, taskId: task.id },
+              'failed output byte reset failed to persist'
+            )
+          }
+        }
       }
     }
     await deps.occurrenceDispatcher?.dispatch(occurrence)

@@ -120,13 +120,17 @@ export function formatIssue(issue) {
   return path || message
 }
 
+// Machine codes (AppError.code, e.g. TASK_NOT_RETRYABLE) are never human text.
+export const MACHINE_CODE_PATTERN = /^[A-Z][A-Z0-9_]+$/
+
 /**
- * Readable failure sentence. The engine puts human text in top-level `error`
- * (stored as `code`), not a machine code; keep `detail`/`message` as fallbacks.
+ * Readable failure sentence. Engine error bodies carry human text in `error`
+ * (kept in `detail`), while `code` is a machine enum since the E3 change; skip
+ * machine-shaped strings so a bare code never becomes the toast sentence.
  */
 export function readableErrorText(err) {
   const e = err || {}
-  for (const raw of [e.code, e.error, e.detail, e.message]) {
+  for (const raw of [e.detail, e.error, e.message]) {
     const text = typeof raw === 'string' ? raw.trim() : ''
     if (!text) continue
     if (
@@ -134,7 +138,8 @@ export function readableErrorText(err) {
       text === 'request failed' ||
       text === '请求失败' ||
       text === '服务错误' ||
-      /^HTTP \d{3}$/.test(text)
+      /^HTTP \d{3}$/.test(text) ||
+      MACHINE_CODE_PATTERN.test(text)
     )
       continue
     return text
@@ -326,13 +331,19 @@ export function createApi(options) {
       }
     }
     if (res.ok) return data
-    const code = data && typeof data.error === 'string' ? data.error : null
+    // E3: `code` is the machine enum (AppError.code) when present; the human
+    // sentence stays in top-level `error` (or `detail`/`message`).
+    const rawCode =
+      data && typeof data.code === 'string' ? data.code.trim() : ''
+    const code = MACHINE_CODE_PATTERN.test(rawCode) ? rawCode : null
     const detail =
-      data && typeof data.detail === 'string'
+      data && typeof data.detail === 'string' && data.detail
         ? data.detail
-        : data && typeof data.message === 'string'
-          ? data.message
-          : ''
+        : data && typeof data.error === 'string'
+          ? data.error
+          : data && typeof data.message === 'string'
+            ? data.message
+            : ''
     const issues = normalizeIssues(data && data.issues)
     let kind = 'unexpected'
     if (res.status === 401 || res.status === 403) kind = 'unauthorized'

@@ -18,6 +18,7 @@ import {
   h,
   progressBar,
   progressOf,
+  retainedNote,
   stateMeta,
   taskTitle,
 } from './lib/ui.js'
@@ -266,6 +267,8 @@ function renderFinishedRow(task) {
   if (task.status === 'failed') {
     const info = failedText(task.error_code)
     extra.push(badge(info.title, 'error', { kind: 'error' }))
+    const note = retainedNote(task)
+    if (note) extra.push(h('span', { class: 'muted', text: note }))
   } else {
     for (const b of doneBadges(task))
       extra.push(

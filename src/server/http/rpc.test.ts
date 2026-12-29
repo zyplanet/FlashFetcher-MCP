@@ -202,6 +202,35 @@ describe('rpc routes', () => {
     }
   })
 
+  it('includes the AppError machine code in command error payloads (E3)', async () => {
+    const app = await createApp({
+      commandHandlers: {
+        [Commands.ResumeTask]: async () => {
+          throw new AppError(
+            ErrorCode.TaskNotRetryable,
+            'Task t-1 cannot be retried: required inputs are unavailable'
+          )
+        },
+      },
+      queryHandlers: {},
+    })
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/rpc/command/${encodeURIComponent(Commands.ResumeTask)}`,
+        payload: { args: ['t-1'] },
+      })
+
+      expect(res.statusCode).toBe(500)
+      expect(res.json()).toEqual({
+        error: 'Task t-1 cannot be retried: required inputs are unavailable',
+        code: 'TASK_NOT_RETRYABLE',
+      })
+    } finally {
+      await app.close()
+    }
+  })
+
   it('maps a circular Activity success before Fastify serializes it', async () => {
     const poisoned = makeTaskInspectorActivitySnapshot('task-1') as ReturnType<
       typeof makeTaskInspectorActivitySnapshot

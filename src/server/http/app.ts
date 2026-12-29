@@ -88,13 +88,24 @@ function sendRpcValue(reply: FastifyReply, value: unknown) {
 /** Preserve field-level validation issues alongside the error message. */
 function rpcErrorPayload(err: unknown): {
   error: string
+  code?: string
   issues?: readonly AppErrorIssue[]
 } {
-  const payload: { error: string; issues?: readonly AppErrorIssue[] } = {
+  const payload: {
+    error: string
+    code?: string
+    issues?: readonly AppErrorIssue[]
+  } = {
     error: (err as Error).message,
   }
-  if (err instanceof AppError && err.issues.length > 0) {
-    payload.issues = err.issues
+  if (err instanceof AppError) {
+    // Machine-readable enum for command callers (extension/UI maps on this
+    // instead of parsing the English message). Additive: status code and
+    // existing `error`/`issues` fields are unchanged.
+    payload.code = err.code
+    if (err.issues.length > 0) {
+      payload.issues = err.issues
+    }
   }
   return payload
 }

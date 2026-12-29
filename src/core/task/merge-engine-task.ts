@@ -59,6 +59,18 @@ export function mergeEngineTask(
     return existing
   }
   const protected_ = nonZeroMerge(existing, engineTask)
+  // E2/E2b: a failed task whose partial output was already removed (retention
+  // sweep or failed-output cleanup) keeps its zeroed byte mirror — a late
+  // snapshot for the same, already-evicted gid must not resurrect bytes for a
+  // file that no longer exists on disk.
+  if (
+    existing.status === TaskStatus.Error &&
+    existing.engineTaskId === engineTask.engineTaskId &&
+    existing.downloadedBytes === 0 &&
+    !hasRetainedHttpRequestContext(existing)
+  ) {
+    protected_.downloadedBytes = 0
+  }
   // progress is a derived value, not an independent field. Recomputing
   // from the already-protected mirror keeps progress consistent with
   // totalBytes/downloadedBytes — and prevents engine zeros from

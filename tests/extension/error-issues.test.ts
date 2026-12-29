@@ -29,13 +29,13 @@ function fakeApiError() {
   return new ApiError('Invalid task create request', {
     kind: 'server',
     status: 500,
-    code: 'Invalid task create request',
+    detail: 'Invalid task create request',
     issues: [URIS_ISSUE],
   })
 }
 
 describe('extension API error parsing', () => {
-  it('keeps the readable engine error in code/message and carries issues', async () => {
+  it('keeps the readable engine error in detail/message and leaves code null without a machine code', async () => {
     const api = createApi({
       getPort: () => 8080,
       getToken: () => 'token',
@@ -55,9 +55,35 @@ describe('extension API error parsing', () => {
     ).rejects.toMatchObject({
       kind: 'server',
       status: 500,
-      code: 'Invalid task create request',
+      code: null,
+      detail: 'Invalid task create request',
       message: 'Invalid task create request',
       issues: [URIS_ISSUE],
+    })
+  })
+
+  it('parses the engine machine code into ApiError.code and keeps the sentence in detail', async () => {
+    const api = createApi({
+      getPort: () => 8080,
+      getToken: () => 'token',
+      timeoutMs: 500,
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            error:
+              'Task t-1 cannot be retried: required inputs are unavailable',
+            code: 'TASK_NOT_RETRYABLE',
+          }),
+          { status: 500, headers: JSON_HEADERS }
+        ),
+    })
+
+    await expect(api.resumeTask('t-1')).rejects.toMatchObject({
+      kind: 'server',
+      status: 500,
+      code: 'TASK_NOT_RETRYABLE',
+      detail: 'Task t-1 cannot be retried: required inputs are unavailable',
+      message: 'Task t-1 cannot be retried: required inputs are unavailable',
     })
   })
 
@@ -77,7 +103,8 @@ describe('extension API error parsing', () => {
       api.submitTask({ url: 'https://a/b', saveDir: '/d' })
     ).rejects.toMatchObject({
       kind: 'server',
-      code: 'Invalid download name',
+      code: null,
+      detail: 'Invalid download name',
       issues: [],
     })
   })
@@ -96,13 +123,24 @@ describe('extension API error parsing', () => {
     expect(normalizeIssues(undefined)).toEqual([])
   })
 
-  it('exposes issues and code through describeError', () => {
+  it('exposes issues, machine code and detail through describeError', () => {
     expect(describeError(fakeApiError())).toMatchObject({
       kind: 'server',
-      code: 'Invalid task create request',
+      code: null,
+      detail: 'Invalid task create request',
       message: 'Invalid task create request',
       issues: [URIS_ISSUE],
     })
+    expect(
+      describeError(
+        new ApiError('Task t cannot be retried', {
+          kind: 'server',
+          status: 500,
+          code: 'TASK_NOT_RETRYABLE',
+          detail: 'Task t cannot be retried',
+        })
+      )
+    ).toMatchObject({ code: 'TASK_NOT_RETRYABLE' })
     expect(describeError(null).issues).toEqual([])
   })
 })
@@ -123,7 +161,7 @@ describe('extension 5xx toast copy', () => {
 
   it('shows the issue count for multiple issues without listing them', () => {
     const toast = formatServerErrorToast({
-      code: 'Invalid task create request',
+      error: 'Invalid task create request',
       issues: [URIS_ISSUE, { path: 'headers.0.name', message: 'bad header' }],
     })
 
@@ -148,7 +186,7 @@ describe('extension 5xx toast copy', () => {
     )
     expect(normalized).toHaveLength(MAX_ERROR_ISSUES)
     const toast = formatServerErrorToast({
-      code: 'Invalid task create request',
+      error: 'Invalid task create request',
       issues: normalized,
     })
 
@@ -163,7 +201,7 @@ describe('extension 5xx toast copy', () => {
 
   it('truncates a long first issue at 80 chars while keeping the prefix', () => {
     const toast = formatServerErrorToast({
-      code: 'Invalid task create request',
+      error: 'Invalid task create request',
       issues: [{ path: 'headers.0.name', message: 'x'.repeat(180) }],
     })
 
@@ -190,13 +228,29 @@ describe('extension 5xx toast copy', () => {
   })
 
   it('uses 请求被拒绝 in the toast but keeps the raw error in title/form', () => {
-    const toast = formatServerErrorToast({ code: 'Invalid download name' })
+    const toast = formatServerErrorToast({ error: 'Invalid download name' })
 
     expect(toast.text).toBe(REJECTED_ERROR_PREFIX + '：Invalid download name')
     expect(toast.title).toBe('Invalid download name')
     expect(toast.fullText).toBe('Invalid download name')
-    expect(formatServerErrorForm({ code: 'Invalid download name' })).toBe(
+    expect(formatServerErrorForm({ error: 'Invalid download name' })).toBe(
       'Invalid download name'
+    )
+  })
+
+  it('never turns a machine error code into the readable toast sentence', () => {
+    const toast = formatServerErrorToast({
+      code: 'TASK_NOT_RETRYABLE',
+      error: 'Task t-1 cannot be retried: required inputs are unavailable',
+    })
+
+    expect(toast.text).toBe(
+      REJECTED_ERROR_PREFIX +
+        '：Task t-1 cannot be retried: required inputs are unavailable'
+    )
+    expect(toast.title).not.toContain('TASK_NOT_RETRYABLE')
+    expect(formatServerErrorToast({ code: 'TASK_NOT_RETRYABLE' }).text).toBe(
+      SERVER_ERROR_TOAST_FALLBACK
     )
   })
 
@@ -205,7 +259,7 @@ describe('extension 5xx toast copy', () => {
       'Save directory is outside MOTRIX_ALLOWED_SAVE_DIRS: ' +
       'C:/Users/operator/Desktop/' +
       'x'.repeat(120)
-    const toast = formatServerErrorToast({ code: longError })
+    const toast = formatServerErrorToast({ error: longError })
 
     expect(
       toast.text.startsWith(REJECTED_ERROR_PREFIX + '：Save directory')
@@ -214,7 +268,7 @@ describe('extension 5xx toast copy', () => {
     expect(toast.text.endsWith('…')).toBe(true)
     expect(toast.title).toBe(longError)
     expect(toast.fullText).toBe(longError)
-    expect(formatServerErrorForm({ code: longError })).toBe(longError)
+    expect(formatServerErrorForm({ error: longError })).toBe(longError)
   })
 
   it('normalizes raw unnormalized issues before formatting', () => {
@@ -322,7 +376,7 @@ describe('TaskStore 5xx toasts', () => {
       new ApiError('Invalid download name', {
         kind: 'server',
         status: 500,
-        code: 'Invalid download name',
+        detail: 'Invalid download name',
       })
     )
     expect(store.toast?.text).toBe(

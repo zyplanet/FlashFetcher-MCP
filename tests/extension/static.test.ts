@@ -2,9 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  COMMAND_ERROR_COPY,
   ERROR_COPY,
+  hasRetainedPartial,
   STATE_META,
 } from '../../packages/chrome-extension/lib/ui.js'
+import { ErrorCode } from '../../src/shared/errors'
 import { DL_STATUSES, toDlTaskView } from '../../src/shared/lib/dl-task-view'
 
 const EXT = path.resolve(process.cwd(), 'packages/chrome-extension')
@@ -51,6 +54,38 @@ describe('extension static contract', () => {
     expect(Object.keys(ERROR_COPY).sort()).toEqual([...DL_ERROR_KEYS].sort())
     expect(Object.keys(STATE_META)).toEqual([...DL_STATUSES])
     expect(STATE_META.paused.actions).toEqual(['resume', 'cancel'])
+  })
+
+  it('failed row contract: retry action, static partial bar, closed command-error table', () => {
+    expect(STATE_META.failed.actions).toEqual(['retry', 'copy_error'])
+    expect(STATE_META.failed.bar).toBe('partial')
+    expect(STATE_META.failed.spinner).toBe(false)
+    const codes = new Set<string>(Object.values(ErrorCode))
+    for (const key of Object.keys(COMMAND_ERROR_COPY)) {
+      expect(codes.has(key), `${key} is not an engine ErrorCode`).toBe(true)
+    }
+    expect(COMMAND_ERROR_COPY.TASK_NOT_RETRYABLE.length).toBeGreaterThan(0)
+  })
+
+  it('hasRetainedPartial keys only on status and bytes_payload', () => {
+    const touched = new Set<string>()
+    const task = new Proxy(
+      { status: 'failed', bytes_payload: 16, error_code: 'network_error' },
+      {
+        get(target: Record<string, unknown>, prop: string | symbol) {
+          if (typeof prop === 'string') touched.add(prop)
+          return target[prop as string]
+        },
+      }
+    )
+    expect(hasRetainedPartial(task)).toBe(true)
+    expect([...touched].sort()).toEqual(['bytes_payload', 'status'])
+    expect(hasRetainedPartial({ status: 'failed', bytes_payload: 0 })).toBe(
+      false
+    )
+    expect(hasRetainedPartial({ status: 'done', bytes_payload: 16 })).toBe(
+      false
+    )
   })
 
   it('the 18-key dl view is stable for the extension', () => {
