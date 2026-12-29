@@ -7,7 +7,7 @@
 // Requires dependencies installed (tsx, fetched aria2 engine).
 
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
@@ -288,7 +288,15 @@ async function main() {
       throw new Error(
         `download without save_dir status ${defaultView.status}: ${JSON.stringify(defaultView)}`
       )
-    if (path.dirname(path.resolve(defaultView.dest)) !== path.resolve(saveDir))
+    // Compare real paths: on Windows os.tmpdir() is an 8.3 short name
+    // (RUNNER~1) while the engine reports the long path it resolved, so a
+    // plain resolve()/string comparison fails even though the file landed in
+    // saveDir. realpath() canonicalizes both sides on every platform.
+    const landedDir = await realpath(
+      path.dirname(path.resolve(defaultView.dest))
+    )
+    const expectedDir = await realpath(path.resolve(saveDir))
+    if (landedDir !== expectedDir)
       throw new Error(
         `download without save_dir landed in ${defaultView.dest}, expected under ${saveDir}`
       )

@@ -461,6 +461,35 @@ export function buildCoreTaskCommands(
 
   const mediaSelections = ctx.mediaSelections
 
+  // A failed/removed task has no paused engine transfer left to unpause, so a
+  // caller that asks to "resume" one (MCP resume_download, a stale Resume
+  // click) goes through the Retry path instead: the engine's retained HTTP
+  // continuation when the fork offers it, otherwise a re-add built from the
+  // persisted request that keeps the partial file + .aria2 control file.
+  // "cannot be unpaused now" is only ever the right answer for a transfer
+  // that the engine still tracks with a runnable state.
+  const isResumeViaRetry = (task: DownloadTask): boolean =>
+    task.status === TaskStatus.Error || task.status === TaskStatus.Removed
+
+  const retryTask = async (id: string): Promise<void> => {
+    const task = taskManager.getById(id)
+    if (task && canRetryMagnetMetadata(task)) {
+      await ctx.authorizeTaskWrite?.(task)
+      await magnetTracker.retryMetadata(id)
+      return
+    }
+    await reAddTask(id, reAddDeps)
+  }
+
+  const resumeOrRetryTask = async (taskId: string): Promise<void> => {
+    const task = taskManager.getById(taskId)
+    if (task && isResumeViaRetry(task)) {
+      await retryTask(taskId)
+      return
+    }
+    await resumeTask(taskId, pauseResumeDeps)
+  }
+
   const handlers: CommandHandlerMap = {
     ...(mediaSelections
       ? {
@@ -661,7 +690,7 @@ export function buildCoreTaskCommands(
     },
 
     [Commands.ResumeTask]: async (taskId: string) => {
-      await resumeTask(taskId, pauseResumeDeps)
+      await resumeOrRetryTask(taskId)
       return { ok: true }
     },
 
@@ -704,7 +733,7 @@ export function buildCoreTaskCommands(
     [Commands.ResumeTasks]: async (rawPayload: unknown) => {
       const taskIds = taskIdsPayloadSchema.parse(rawPayload)
       return toBulkTaskCommandResult(
-        await runBulkTaskAction(taskIds, pauseResumeDeps, resumeTask)
+        await runBulkTaskAction(taskIds, pauseResumeDeps, resumeOrRetryTask)
       )
     },
 
@@ -729,15 +758,7 @@ export function buildCoreTaskCommands(
     [Commands.RetryTasks]: async (rawPayload: unknown) => {
       const taskIds = taskIdsPayloadSchema.parse(rawPayload)
       return toBulkTaskCommandResult(
-        await runBulkTaskAction(taskIds, reAddDeps, async (id) => {
-          const task = taskManager.getById(id)
-          if (task && canRetryMagnetMetadata(task)) {
-            await ctx.authorizeTaskWrite?.(task)
-            await magnetTracker.retryMetadata(id)
-            return
-          }
-          await reAddTask(id, reAddDeps)
-        })
+        await runBulkTaskAction(taskIds, reAddDeps, retryTask)
       )
     },
 
